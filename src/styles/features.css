@@ -578,7 +578,7 @@
 .workout-foot {
   flex: none;
   z-index: 30;
-  padding: 8px var(--gap-4) calc(var(--safe-bottom) + 8px);
+  padding: 8px var(--gap-4) var(--nav-pad);
   background: var(--bg);
   border-top: 1px solid var(--border);
 }

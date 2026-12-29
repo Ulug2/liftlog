@@ -630,9 +630,7 @@ button.list-row__main {
   z-index: 50;
   background: var(--bg-deep);
   border-top: 1px solid var(--border);
-  /* Sit low: let the home-indicator strip overlap the bar's empty bottom edge
-     instead of reserving the full 34pt safe area below the tabs. */
-  padding-bottom: max(calc(var(--safe-bottom) - 22px), 4px);
+  padding-bottom: var(--nav-pad);
 }
 
 .bottom-nav__inner {
@@ -702,7 +700,7 @@ button.list-row__main {
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--nav-h) + max(calc(var(--safe-bottom) - 22px), 4px) + 16px);
+  bottom: calc(var(--nav-h) + var(--nav-pad) + 16px);
   translate: -50% 0;
   z-index: 200;
   display: flex;
@@ -716,25 +714,4 @@ button.list-row__main {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   animation: toast-in var(--dur-slow) var(--ease-spring) both;
   max-width: calc(100vw - 32px);
-}
-
-/*
- * Installed (Home Screen) app: there is no Safari toolbar, only the thin home
- * indicator. Pin the tabs right to the bottom edge and let the indicator float
- * over the bar's lower strip, like native apps do. The frame itself stays
- * `position: fixed; inset: 0` — never a vh/lvh height, which iOS standalone
- * can size taller than the screen (that pushed the tab bar off-screen).
- */
-@media (display-mode: standalone) {
-  .bottom-nav {
-    padding-bottom: max(calc(var(--safe-bottom) - 30px), 2px);
-  }
-
-  .bottom-nav__inner {
-    height: 52px;
-  }
-
-  .workout-foot {
-    padding-bottom: max(calc(var(--safe-bottom) - 22px), 8px);
-  }
 }

@@ -42,11 +42,13 @@
 
   /* Layout */
   --tap: 44px;
-  --nav-h: 54px;
+  --nav-h: 56px;
   --safe-top: env(safe-area-inset-top, 0px);
   /* clears the solid strip at the top edge (#top-band in index.html) */
   --top: max(env(safe-area-inset-top, 0px), 12px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* space under the tabs: clears the home indicator without the full 34px it reserves */
+  --nav-pad: max(calc(env(safe-area-inset-bottom, 0px) - 16px), 8px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --page-max: 560px;
