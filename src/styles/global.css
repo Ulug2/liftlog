@@ -94,6 +94,24 @@ p {
   color: var(--accent);
 }
 
+.strong {
+  font-weight: 600;
+}
+
+.hint {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.sheet:focus {
+  outline: none;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -133,7 +151,7 @@ p {
 .page {
   max-width: var(--page-max);
   margin: 0 auto;
-  padding: calc(var(--safe-top) + 12px) var(--gap-4) 32px;
+  padding: calc(var(--top) + var(--gap-1)) var(--gap-4) var(--gap-7);
 }
 
 .page--no-nav {
@@ -141,42 +159,75 @@ p {
 }
 
 .page-header {
+  margin-bottom: var(--gap-5);
+}
+
+.page-header__row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--gap-3);
-  min-height: 44px;
-  margin-bottom: var(--gap-4);
+  gap: var(--gap-1);
+  min-height: 52px;
+}
+
+.page-header__text {
+  flex: 1;
+  min-width: 0;
 }
 
 .page-title {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-2xl);
   font-weight: 700;
   letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .page-subtitle {
+  margin-top: 2px;
   font-size: var(--fs-sm);
   color: var(--text-2);
 }
 
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--tap);
+  margin-left: -6px;
+  padding-right: var(--gap-3);
+  color: var(--text-2);
+  font-weight: 500;
+}
+
 .section {
-  margin-top: var(--gap-6);
+  margin-top: var(--gap-7);
 }
 
 .section-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  margin: 0 var(--gap-1) var(--gap-2);
+  gap: var(--gap-3);
+  margin-bottom: var(--gap-2);
+}
+
+.section-head--btn {
+  width: 100%;
+  min-height: var(--tap);
+  align-items: center;
+  text-align: left;
+}
+
+/* a title straight above fields or rows, without its own head row */
+.section > .section-title {
+  margin-bottom: var(--gap-3);
 }
 
 .section-title {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-lg);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-2);
+  letter-spacing: -0.01em;
 }
 
 .stack {
@@ -185,19 +236,12 @@ p {
   gap: var(--gap-2);
 }
 
+.stack.form {
+  gap: var(--gap-4);
+}
+
 .row {
   display: flex;
   align-items: center;
   gap: var(--gap-2);
-}
-
-.spacer {
-  flex: 1;
-}
-
-.boot {
-  height: 100%;
-  display: grid;
-  place-items: center;
-  color: var(--text-3);
 }

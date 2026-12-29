@@ -1,5 +1,6 @@
 :root {
-  /* Palette — neutral black & white, ChatGPT-style dark */
+  /* Palette: neutral greys plus one accent. The accent (plate yellow) marks only the main
+     action, the next workout, a running rest and records. Finished things are white. */
   --bg: #212121;
   --bg-deep: #171717;
   --card: #2a2a2a;
@@ -8,18 +9,17 @@
   --border-strong: rgba(255, 255, 255, 0.16);
   --text: #ececec;
   --text-2: #b4b4b4;
-  --text-3: #808080;
-  --accent: #ffffff;
-  --accent-dim: rgba(255, 255, 255, 0.09);
-  --accent-ink: #0d0d0d;
+  --text-3: #999999;
+  --accent: #ffd02e;
+  --accent-ink: #1b1500;
+  --mark: #ececec;
+  --mark-ink: #171717;
   --danger: #f17171;
   --danger-dim: rgba(241, 113, 113, 0.12);
-  --warn: #d7b26a;
 
   /* Shape */
-  --radius-sm: 8px;
-  --radius: 12px;
-  --radius-lg: 18px;
+  --radius: 10px;
+  --radius-lg: 20px;
 
   /* Spacing */
   --gap-1: 4px;
@@ -28,21 +28,24 @@
   --gap-4: 16px;
   --gap-5: 20px;
   --gap-6: 24px;
+  --gap-7: 32px;
 
   /* Type */
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
   --font-num: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
-  --fs-xs: 12px;
+  --fs-xs: 13px;
   --fs-sm: 14px;
   --fs-md: 16px;
   --fs-lg: 18px;
   --fs-xl: 22px;
-  --fs-2xl: 28px;
+  --fs-2xl: 30px;
 
   /* Layout */
   --tap: 44px;
   --nav-h: 54px;
   --safe-top: env(safe-area-inset-top, 0px);
+  /* clears the solid strip at the top edge (#top-band in index.html) */
+  --top: max(env(safe-area-inset-top, 0px), 12px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
@@ -52,7 +55,7 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
-  --dur-fast: 160ms;
-  --dur: 280ms;
-  --dur-slow: 420ms;
+  --dur-fast: 100ms;
+  --dur: 200ms;
+  --dur-slow: 260ms;
 }

@@ -37,10 +37,24 @@ export interface Exercise extends BaseRow {
   archived_at: string | null;
 }
 
+/** See lib/rotation.ts */
+export interface SavedRotation {
+  /** routine_day ids and 'rest'; archived days keep their slot */
+  slots: string[];
+  /** slot of the last workout when the split was last edited, -1 = none */
+  at: number;
+  /** slots trained in the round so far */
+  done: number[];
+  /** that last workout; only ones started after it move the split on. null = count all. */
+  since: { session: string; started_at: string } | null;
+}
+
 export interface Routine extends BaseRow {
   name: string;
   description: string | null;
   archived_at: string | null;
+  /** The split, in training order. Missing/null = derived (see lib/rotation.ts). */
+  rotation?: SavedRotation | null;
 }
 
 export interface RoutineDay extends BaseRow {
@@ -48,7 +62,7 @@ export interface RoutineDay extends BaseRow {
   name: string;
   description: string | null;
   sort_order: number;
-  /** 0 = Sunday … 6 = Saturday. Empty = not scheduled (start it manually any time). */
+  /** Legacy weekday schedule (0 = Sunday). Only read once, to derive the first rotation. */
   scheduled_weekdays: number[];
   archived_at: string | null;
 }

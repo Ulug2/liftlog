@@ -1,8 +1,15 @@
-import { useEffect, useState } from 'react';
-import { Dumbbell, Eye, EyeOff, WifiOff } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { signIn, signUp } from '../../lib/sync';
+import { Barbell } from '../../components/Barbell';
 import { Segmented } from '../../components/ui';
+import { isNetworkError, useOnline } from '../../lib/online';
 import { greetSir } from '../../utils/dates';
+
+type Errors = { email?: string; password?: string };
+
+const checkEmail = (v: string) => (!v.trim() ? 'Enter your email.' : /^\S+@\S+\.\S+$/.test(v.trim()) ? undefined : 'That email looks incomplete. It should look like name@example.com.');
+const checkPassword = (v: string) => (!v ? 'Enter your password.' : v.length < 6 ? 'Passwords have at least 6 characters.' : undefined);
 
 /** First screen when not signed in. The login is then remembered on this device. */
 export function AuthScreen() {
@@ -11,24 +18,21 @@ export function AuthScreen() {
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
-  const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
-
-  useEffect(() => {
-    const on = () => setOnline(true);
-    const off = () => setOnline(false);
-    window.addEventListener('online', on);
-    window.addEventListener('offline', off);
-    return () => {
-      window.removeEventListener('online', on);
-      window.removeEventListener('offline', off);
-    };
-  }, []);
+  const online = useOnline();
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   const submit = async () => {
-    setBusy(true);
+    if (busy) return;
+    const found: Errors = { email: checkEmail(email), password: checkPassword(password) };
+    setErrors(found);
     setError(null);
+    if (found.email) return emailRef.current?.focus();
+    if (found.password) return passwordRef.current?.focus();
+    setBusy(true);
     setInfo(null);
     try {
       if (mode === 'signin') {
@@ -41,28 +45,39 @@ export function AuthScreen() {
         }
       }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Something went wrong';
-      setError(/invalid login/i.test(msg) ? 'Wrong email or password.' : msg);
+      const msg = e instanceof Error ? e.message : '';
+      setError(
+        /invalid login/i.test(msg) ? 'Wrong email or password.'
+        : isNetworkError(msg) ? "Couldn't reach the server. Check your connection and try again."
+        : msg || "That didn't work. Try again in a moment.",
+      );
     } finally {
       setBusy(false);
     }
   };
 
+  if (!online) {
+    return (
+      <div className="screen auth">
+        <main className="auth__inner" role="status">
+          <Barbell />
+          <h1 className="auth__title">No internet</h1>
+          <p className="auth__subtitle">Signing in needs a connection. Turn on wifi or mobile data and this page continues by itself. After that, LiftLog works offline.</p>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="screen auth">
       <div className="screen__scroll">
-        <div className="auth__inner">
-          <div className="auth-logo">
-            <Dumbbell size={30} strokeWidth={2.2} />
-          </div>
+        <main className="auth__inner">
           <h1 className="auth__title">{greetSir()}</h1>
-          <p className="auth__subtitle">
-            {mode === 'signin' ? 'Sign in to LiftLog to pick up where you left off.' : 'Create your LiftLog account.'}
-          </p>
+          <p className="auth__subtitle">{mode === 'signin' ? 'Sign in to LiftLog to pick up where you left off.' : 'Create your LiftLog account.'}</p>
 
           <form
-            className="auth-card stack"
-            style={{ gap: 12 }}
+            className="stack form"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
               void submit();
@@ -73,53 +88,68 @@ export function AuthScreen() {
               onChange={(m) => {
                 setMode(m);
                 setError(null);
+                setErrors({});
               }}
               options={[
                 { value: 'signin', label: 'Sign in' },
                 { value: 'signup', label: 'Create account' },
               ]}
             />
-            <input
-              className="input input--lg"
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              placeholder="Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-            <div className="password-field">
+            <div className="field">
+              <label className="field__label" htmlFor="auth-email">Email</label>
               <input
+                id="auth-email"
+                ref={emailRef}
                 className="input input--lg"
-                type={show ? 'text' : 'password'}
-                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                placeholder="Password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                minLength={6}
-                required
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                value={email}
+                aria-invalid={!!errors.email}
+                aria-describedby={errors.email ? 'auth-email-error' : undefined}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (errors.email) setErrors({ ...errors, email: checkEmail(e.target.value) });
+                }}
+                onBlur={() => email && setErrors((x) => ({ ...x, email: checkEmail(email) }))}
               />
-              <button type="button" className="icon-btn" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'}>
-                {show ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
+              {errors.email && <p id="auth-email-error" className="field__error">{errors.email}</p>}
             </div>
-            {error && <p className="auth__msg auth__msg--error">{error}</p>}
-            {info && <p className="auth__msg">{info}</p>}
-            {!online && (
-              <p className="auth__msg">
-                <WifiOff size={14} style={{ verticalAlign: -2, marginRight: 6 }} />
-                You're offline. Connect once to sign in — after that LiftLog works offline.
-              </p>
-            )}
-            <button className="btn btn--primary btn--lg btn--block" disabled={busy || !email || password.length < 6 || !online}>
-              {busy ? 'One moment…' : mode === 'signin' ? 'Sign in' : 'Create account'}
+            <div className="field">
+              <label className="field__label" htmlFor="auth-password">Password</label>
+              <div className="password-field">
+                <input
+                  id="auth-password"
+                  ref={passwordRef}
+                  className="input input--lg"
+                  type={show ? 'text' : 'password'}
+                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                  value={password}
+                  aria-invalid={!!errors.password}
+                  aria-describedby={errors.password ? 'auth-password-error' : undefined}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (errors.password) setErrors({ ...errors, password: checkPassword(e.target.value) });
+                  }}
+                  onBlur={() => password && setErrors((x) => ({ ...x, password: checkPassword(password) }))}
+                />
+                <button type="button" className="icon-btn" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'}>
+                  {show ? <EyeOff size={20} /> : <Eye size={20} />}
+                </button>
+              </div>
+              {errors.password && <p id="auth-password-error" className="field__error">{errors.password}</p>}
+            </div>
+            <div role="status">
+              {error && <p className="field__error">{error}</p>}
+              {info && <p className="hint">{info}</p>}
+            </div>
+            <button className="btn btn--primary btn--lg btn--block" aria-disabled={busy}>
+              {busy ? (mode === 'signin' ? 'Signing in' : 'Creating your account') : mode === 'signin' ? 'Sign in' : 'Create account'}
             </button>
           </form>
-
-          <p className="auth__foot">You stay signed in on this device until you sign out.</p>
-        </div>
+          <p className="hint auth__foot">You stay signed in on this device until you sign out.</p>
+        </main>
       </div>
     </div>
   );

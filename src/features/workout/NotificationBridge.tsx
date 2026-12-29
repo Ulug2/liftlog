@@ -5,7 +5,7 @@ import { workoutIndex } from '../../lib/queries';
 import { cancelRestPush, clearLocal, getNotifyStatus, scheduleRestPush } from '../../lib/notify';
 import { fmtSet } from '../../components/SetTable';
 
-/** What's next after the rest: "Set 3 of 4 · Barbell Bench Press · 160 × 8" */
+/** What's next after the rest: "Barbell Bench Press, set 3 of 4: 160 × 8" */
 function nextSetLabel(): string {
   const s = getState();
   const ui = s.workoutUi;
@@ -19,11 +19,11 @@ function nextSetLabel(): string {
     const next = sets.find((x) => !x.completed);
     if (next) {
       const unit = s.tables.exercises[we.exercise_id]?.weight_unit ?? s.profile.weight_unit;
-      const target = next.weight_kg != null || next.reps != null ? ` · ${fmtSet(next, we.exercise_type_snapshot, unit)}` : '';
-      return `Set ${next.set_number} of ${sets.length} · ${we.exercise_name_snapshot}${target}`;
+      const target = next.weight_kg != null || next.reps != null ? `: ${fmtSet(next, we.exercise_type_snapshot, unit)}` : '';
+      return `${we.exercise_name_snapshot}, set ${next.set_number} of ${sets.length}${target}`;
     }
   }
-  return 'All sets done — finish when you’re ready.';
+  return 'All sets are done. Finish when you’re ready.';
 }
 
 /**

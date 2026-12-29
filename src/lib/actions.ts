@@ -7,7 +7,9 @@ import type {
   ExerciseType,
   RoutineDay,
   RoutineExercise,
+  SavedRotation,
   SkipReason,
+  WeightUnit,
   WorkoutExercise,
   WorkoutSession,
   WorkoutSet,
@@ -22,8 +24,10 @@ import {
   previousPerformance,
   routineDays,
   workoutIndex,
+  splitState,
 } from './queries';
 import { localDateKey } from '../utils/dates';
+import { editRotation, matchTemplate, REST, type Slot, type SplitTemplate } from './rotation';
 
 const t = () => getState().tables;
 
@@ -47,17 +51,85 @@ export function setActiveRoutine(id: string) {
   setProfile({ active_routine_id: id });
 }
 
-export function createDay(name: string, description: string | null = null): RoutineDay {
+/* ---------------------------------- Split ---------------------------------- */
+
+type SlotEdit = { slot: Slot; from: number | null };
+const keep = (slots: Slot[]): SlotEdit[] => slots.map((slot, from) => ({ slot, from }));
+
+/**
+ * Change the active split: slots in their new order, each with its index before the edit
+ * (null = new). What was trained last stays the last, so the next workout only changes if
+ * the slots after it did.
+ */
+export function editSplit(change: (slots: SlotEdit[]) => SlotEdit[]) {
   const routine = ensureRoutine();
-  const days = alive(t().routine_days).filter((d) => d.routine_id === routine.id);
-  const sort = days.reduce((m, d) => Math.max(m, d.sort_order), -1) + 1;
+  const days = new Set(routineDays(t(), routine.id).map((d) => d.id));
+  const { slots, position, done, last } = splitState(getState());
+  const raw = routine.rotation?.slots ?? slots;
+  update('routines', routine.id, {
+    rotation: editRotation(raw, (x) => x === REST || days.has(x), { position, done }, change(keep(slots)), last && { session: last.id, started_at: last.started_at }),
+  });
+}
+
+/** For undo. */
+export function restoreRotation(routineId: string, rotation: SavedRotation | null) {
+  update('routines', routineId, { rotation });
+}
+
+/** Write the derived split down before changing days, so the change can't reshuffle it. */
+function pinRotation() {
+  if (!activeRoutine(getState())?.rotation) editSplit((s) => s);
+}
+
+/**
+ * Switch to a ready-made split. Matching training days are reused, missing ones are
+ * created empty, and nothing is deleted. Returns an undo function.
+ */
+export function applySplit(template: SplitTemplate): () => void {
+  return batch(() => {
+    const routine = ensureRoutine();
+    const before = t().routines[routine.id].rotation ?? null;
+    const ids = matchTemplate(template, routineDays(t(), routine.id));
+    const created: string[] = [];
+    for (const d of template.days) {
+      if (ids[d.key]) continue;
+      const day = insertDay(routine.id, d.name, d.focus);
+      ids[d.key] = day.id;
+      created.push(day.id);
+    }
+    const slots = template.slots.map((k) => (k === REST ? REST : ids[k]!));
+    restoreRotation(routine.id, { slots, at: -1, done: [], since: null });
+    return () =>
+      batch(() => {
+        // Keep a new day if it already got exercises or was trained
+        for (const id of created) if (!dayExercises(t(), id).length) deleteDay(id);
+        restoreRotation(routine.id, before);
+      });
+  });
+}
+
+function insertDay(routineId: string, name: string, description: string | null): RoutineDay {
+  const sort = alive(t().routine_days)
+    .filter((d) => d.routine_id === routineId)
+    .reduce((m, d) => Math.max(m, d.sort_order), -1);
   return insert('routine_days', {
-    routine_id: routine.id,
+    routine_id: routineId,
     name: name.trim() || 'New day',
     description,
-    sort_order: sort,
+    sort_order: sort + 1,
     scheduled_weekdays: [],
     archived_at: null,
+  });
+}
+
+/** New training day, added to the end of the split. */
+export function createDay(name: string, description: string | null = null): RoutineDay {
+  return batch(() => {
+    const routine = ensureRoutine();
+    pinRotation();
+    const day = insertDay(routine.id, name, description);
+    editSplit((s) => [...s, { slot: day.id, from: null }]);
+    return day;
   });
 }
 
@@ -65,47 +137,53 @@ export function updateDay(id: string, patch: Partial<RoutineDay>) {
   update('routine_days', id, patch);
 }
 
+/** Copy a training day with its exercises. The copy goes into the split right after the original. */
 export function duplicateDay(id: string) {
   const day = t().routine_days[id];
   if (!day) return null;
   return batch(() => {
-    const siblings = routineDays(t(), day.routine_id);
-    // Insert directly after the original
-    siblings.filter((d) => d.sort_order > day.sort_order).forEach((d) => update('routine_days', d.id, { sort_order: d.sort_order + 1 }));
-    const copy = insert('routine_days', {
-      routine_id: day.routine_id,
-      name: `${day.name} (copy)`,
-      description: day.description,
-      sort_order: day.sort_order + 1,
-      scheduled_weekdays: [],
-      archived_at: null,
-    });
+    pinRotation();
+    const copy = insertDay(day.routine_id, `${day.name} (copy)`, day.description);
     for (const { re } of dayExercises(t(), id)) {
       const { id: _id, created_at: _c, updated_at: _u, deleted_at: _d, ...rest } = re;
       insert('routine_exercises', { ...rest, routine_day_id: copy.id });
     }
+    editSplit((s) => {
+      const at = s.map((x) => x.slot).lastIndexOf(id);
+      const added = { slot: copy.id, from: null };
+      return at < 0 ? [...s, added] : [...s.slice(0, at + 1), added, ...s.slice(at + 1)];
+    });
     return copy;
   });
 }
 
 export function archiveDay(id: string) {
-  update('routine_days', id, { archived_at: nowIso() });
+  batch(() => {
+    pinRotation();
+    update('routine_days', id, { archived_at: nowIso() });
+  });
 }
+/** Back into its old place in the split if it still has one (archived days keep their slot). */
 export function restoreDay(id: string) {
-  update('routine_days', id, { archived_at: null });
+  batch(() => {
+    pinRotation();
+    update('routine_days', id, { archived_at: null });
+  });
 }
 
 /** Only allowed for days that were never used in a workout. */
 export function deleteDay(id: string): boolean {
   if (isDayUsed(t(), id)) return false;
   batch(() => {
+    pinRotation();
     for (const { re } of dayExercises(t(), id)) remove('routine_exercises', re.id);
     remove('routine_days', id);
   });
   return true;
 }
 
-export function reorder<T extends { id: string }>(table: 'routine_days' | 'routine_exercises', ordered: T[]) {
+/** Save a dragged order. For a running workout this touches only that workout, not the routine. */
+export function reorder<T extends { id: string }>(table: 'routine_exercises' | 'workout_exercises', ordered: T[]) {
   batch(() => ordered.forEach((row, i) => update(table, row.id, { sort_order: i })));
 }
 
@@ -268,6 +346,15 @@ export function addExerciseToWorkout(sessionId: string, exerciseId: string) {
 export function setCurrentExercise(weId: string) {
   const ui = getState().workoutUi;
   if (ui) setWorkoutUi({ ...ui, currentExerciseId: weId });
+}
+
+/**
+ * lb/kg switch on the workout screen. Weights are stored in kg, so this only changes
+ * what is shown. An exercise with its own unit changes alone; otherwise the whole app does.
+ */
+export function switchUnit(exerciseId: string, unit: WeightUnit) {
+  if (t().exercises[exerciseId]?.weight_unit) update('exercises', exerciseId, { weight_unit: unit });
+  else setProfile({ weight_unit: unit });
 }
 
 export function updateSet(id: string, patch: Partial<WorkoutSet>) {

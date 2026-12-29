@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Search, TrendingUp, Trophy } from 'lucide-react';
+import { ChevronRight, Search, Trophy } from 'lucide-react';
 import { useDb } from '../../lib/db';
 import { recentPRs, weekStreak, workoutIndex, workoutsThisWeek } from '../../lib/queries';
 import { EmptyState, Stat } from '../../components/ui';
+import { PageHeader } from '../../components/PageHeader';
+import { meta } from '../../utils/text';
+import { searchItems } from '../../utils/search';
 import { fmtSet } from '../../components/SetTable';
 import { fmtDate, fmtDurationShort, fmtRelativeDay } from '../../utils/dates';
 import { setStats } from '../../utils/calculations';
@@ -28,34 +31,26 @@ export default function ProgressScreen() {
       const last = withSets[0];
       out.push({ ex, last, count: withSets.length });
     }
-    const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return out
-      .filter(({ ex }) => terms.every((t) => `${ex.name} ${ex.equipment ?? ''}`.toLowerCase().includes(t)))
-      .sort((a, b) => b.last.session.started_at.localeCompare(a.last.session.started_at));
+    out.sort((a, b) => b.last.session.started_at.localeCompare(a.last.session.started_at));
+    return searchItems(out, q, ({ ex }) => `${ex.name} ${ex.equipment ?? ''}`);
   }, [idx, db.tables.exercises, q]);
 
   if (idx.completed.length === 0) {
     return (
       <div className="page">
-        <header className="page-header">
-          <div className="page-title">Progress</div>
-        </header>
-        <div className="card">
-          <EmptyState icon={<TrendingUp size={24} />} title="No workouts yet">
+        <PageHeader title="Progress" />
+        <EmptyState title="No workouts yet">
             Finish your first workout to see records, estimated 1RM and charts here.
           </EmptyState>
-        </div>
       </div>
     );
   }
 
   return (
     <div className="page">
-      <header className="page-header">
-        <div className="page-title">Progress</div>
-      </header>
+      <PageHeader title="Progress" />
 
-      <div className="stat-grid stagger">
+      <div className="stat-grid">
         <Stat label="Workouts" value={idx.completed.length} sub="completed" />
         <Stat label="This week" value={workoutsThisWeek(idx)} sub={streak > 1 ? `${streak}-week streak` : 'workouts'} />
         <Stat label="Training time" value={timed.length ? fmtDurationShort(totalSeconds) : '–'} sub={timed.length < idx.completed.length ? 'logged in app' : 'total'} />
@@ -65,7 +60,7 @@ export default function ProgressScreen() {
       {prs.length > 0 && (
         <section className="section">
           <div className="section-head">
-            <span className="section-title">Recent records</span>
+            <h2 className="section-title">Recent records</h2>
           </div>
           <div className="list">
             {prs.map(({ exercise, point }) => {
@@ -90,13 +85,13 @@ export default function ProgressScreen() {
 
       <section className="section">
         <div className="section-head">
-          <span className="section-title">Exercises</span>
+          <h2 className="section-title">Exercises</h2>
         </div>
         <div className="search" style={{ marginBottom: 10 }}>
           <Search size={18} />
-          <input className="input" placeholder="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input" aria-label="Search exercises" placeholder="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <div className="list stagger">
+        <div className="list">
           {exercises.map(({ ex, last, count }) => {
             const unit = ex.weight_unit ?? db.profile.weight_unit;
             const top = setStats(last.sets, ex.exercise_type).topSet;
@@ -105,7 +100,7 @@ export default function ProgressScreen() {
                 <div className="list-row__main">
                   <div className="list-row__title">{ex.name}</div>
                   <div className="list-row__sub">
-                    {[ex.equipment, `${count} ${count === 1 ? 'session' : 'sessions'}`, fmtRelativeDay(last.session.started_at)].filter(Boolean).join(' · ')}
+                    {meta(ex.equipment, `${count} ${count === 1 ? 'session' : 'sessions'}`, fmtRelativeDay(last.session.started_at))}
                   </div>
                 </div>
                 <span className="list-row__trail num">
@@ -115,7 +110,7 @@ export default function ProgressScreen() {
               </button>
             );
           })}
-          {exercises.length === 0 && <div className="list-row muted">No matches.</div>}
+          {exercises.length === 0 && <div className="list-row muted">Nothing matches “{q.trim()}”.</div>}
         </div>
       </section>
     </div>

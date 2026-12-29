@@ -1,11 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Archive, ArchiveRestore, ChevronLeft, Plus, Search, TrendingUp } from 'lucide-react';
+import { Archive, ArchiveRestore, Plus, Search, TrendingUp } from 'lucide-react';
 import { useDb } from '../../lib/db';
 import { listExercises } from '../../lib/queries';
 import { archiveExercise, createExercise, restoreExercise, updateExercise } from '../../lib/actions';
 import { ExerciseForm, typeLabel } from '../../components/ExerciseForm';
 import { Segmented, Sheet, showToast } from '../../components/ui';
+import { PageHeader } from '../../components/PageHeader';
+import { meta } from '../../utils/text';
+import { searchItems } from '../../utils/search';
 
 export function ExerciseLibrary() {
   const db = useDb();
@@ -14,31 +17,21 @@ export function ExerciseLibrary() {
   const [tab, setTab] = useState<'active' | 'archived'>('active');
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const all = listExercises(db.tables, true);
-  const shown = useMemo(() => {
-    const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return all
-      .filter((e) => (tab === 'archived' ? !!e.archived_at : !e.archived_at))
-      .filter((e) => terms.every((t) => `${e.name} ${e.equipment ?? ''} ${e.category ?? ''}`.toLowerCase().includes(t)));
-  }, [all, q, tab]);
+  const inTab = all.filter((e) => (tab === 'archived' ? !!e.archived_at : !e.archived_at));
+  const shown = searchItems(inTab, q, (e) => `${e.name} ${e.equipment ?? ''} ${e.category ?? ''}`);
   const ex = editing && editing !== 'new' ? db.tables.exercises[editing] : null;
 
   return (
     <div className="page">
-      <header className="page-header">
-        <button className="icon-btn" style={{ marginLeft: -12 }} onClick={() => navigate(-1)} aria-label="Back">
-          <ChevronLeft size={26} />
+      <PageHeader back title="Exercises">
+        <button className="btn" onClick={() => setEditing('new')}>
+          <Plus size={18} aria-hidden /> New
         </button>
-        <div className="page-title" style={{ flex: 1, fontSize: 18 }}>
-          Exercises
-        </div>
-        <button className="icon-btn" onClick={() => setEditing('new')} aria-label="New exercise">
-          <Plus size={24} />
-        </button>
-      </header>
+      </PageHeader>
       <div className="stack" style={{ gap: 10 }}>
         <div className="search">
           <Search size={18} />
-          <input className="input" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input" aria-label="Search exercises" placeholder="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <Segmented
           value={tab}
@@ -55,12 +48,12 @@ export function ExerciseLibrary() {
             <div className="list-row__main">
               <div className="list-row__title">{e.name}</div>
               <div className="list-row__sub">
-                {[e.equipment, typeLabel(e.exercise_type), e.category].filter(Boolean).join(' · ')}
+                {meta(e.equipment, typeLabel(e.exercise_type), e.category)}
               </div>
             </div>
           </button>
         ))}
-        {shown.length === 0 && <div className="list-row muted">{tab === 'archived' ? 'No archived exercises.' : 'No exercises yet.'}</div>}
+        {shown.length === 0 && <div className="list-row muted">{q.trim() ? `Nothing matches “${q.trim()}”.` : tab === 'archived' ? 'No archived exercises.' : 'No exercises yet.'}</div>}
       </div>
 
       <Sheet open={!!editing} onClose={() => setEditing(null)} title={editing === 'new' ? 'New exercise' : 'Edit exercise'}>
@@ -104,7 +97,7 @@ export function ExerciseLibrary() {
                       onClick={() => {
                         archiveExercise(ex.id);
                         setEditing(null);
-                        showToast(`${ex.name} archived — history kept`, { label: 'Undo', onClick: () => restoreExercise(ex.id) });
+                        showToast(`${ex.name} archived. Its history is kept.`, { label: 'Undo', onClick: () => restoreExercise(ex.id) });
                       }}
                     >
                       <Archive size={18} /> Archive

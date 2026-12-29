@@ -10,7 +10,7 @@
     <meta name="color-scheme" content="dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="LiftLog" />
     <meta name="format-detection" content="telephone=no" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -19,10 +19,115 @@
     <title>LiftLog</title>
     <style>
       html, body { background: #212121; margin: 0; }
+      /* Solid strip along the top edge. iOS 26 blurs whatever sits under the status bar
+         unless a fixed, opaque, full-width element taller than 10px is there. Keep it a
+         plain box: no transform, filter or opacity. */
+      #top-band {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: max(env(safe-area-inset-top, 0px), 12px);
+        background: #212121;
+        z-index: 90;
+        pointer-events: none;
+      }
+
+      /* Loading screen: plates slide onto the bar. Plain HTML, so it shows before any script. */
+      #boot {
+        position: fixed;
+        inset: 0;
+        z-index: 80;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 28px;
+        padding: 32px;
+        text-align: center;
+        background: #212121;
+        color: #ececec;
+        font: 16px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      }
+      #boot p { margin: 0; max-width: 300px; }
+      #boot button {
+        min-height: 52px;
+        padding: 0 28px;
+        border: 0;
+        border-radius: 12px;
+        background: #ffd02e;
+        color: #1b1500;
+        font-family: inherit;
+        font-size: 18px;
+        font-weight: 600;
+      }
+      #boot [hidden] { display: none; }
+      .bar {
+        position: relative;
+        width: 220px;
+        height: 96px;
+        background: linear-gradient(#8a8a8a, #8a8a8a) center / 100% 6px no-repeat;
+      }
+      .bar i {
+        position: absolute;
+        top: 50%;
+        width: 12px;
+        border-radius: 4px;
+        translate: 0 -50%;
+        animation: load-plate 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite both;
+      }
+      .bar i:nth-child(-n + 2) { height: 92px; background: #ffd02e; }
+      .bar i:nth-child(n + 3) { height: 68px; background: #ececec; animation-delay: 0.22s; }
+      .bar i:nth-child(n + 5) { height: 44px; background: #b4b4b4; animation-delay: 0.44s; }
+      .bar i:nth-child(odd) { --from: -70px; }
+      .bar i:nth-child(even) { --from: 70px; }
+      .bar i:nth-child(1) { left: 52px; }
+      .bar i:nth-child(2) { right: 52px; }
+      .bar i:nth-child(3) { left: 36px; }
+      .bar i:nth-child(4) { right: 36px; }
+      .bar i:nth-child(5) { left: 20px; }
+      .bar i:nth-child(6) { right: 20px; }
+      .bar.bar--empty i { animation: none; background: #4a4a4a; }
+      @keyframes load-plate {
+        0% { transform: translateX(var(--from)); opacity: 0; }
+        22%, 74% { transform: none; opacity: 1; }
+        90%, 100% { transform: translateX(var(--from)); opacity: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bar i { animation: none; }
+      }
     </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="boot" role="status" aria-label="Opening LiftLog">
+      <div class="bar" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p hidden></p>
+      <button type="button" hidden>Try again</button>
+    </div>
+    <script>
+      // Only matters when the app itself can't start: say why instead of loading forever.
+      (function () {
+        var boot = document.getElementById('boot');
+        var show = function (failed) {
+          if (!boot.isConnected) return;
+          var offline = !navigator.onLine;
+          boot.querySelector('p').textContent = offline
+            ? 'No internet. LiftLog needs a connection to finish loading.'
+            : failed
+              ? "LiftLog couldn't load. The connection may be weak."
+              : 'This is taking longer than usual. Your workouts are safe.';
+          boot.querySelector('p').hidden = false;
+          boot.querySelector('button').hidden = false;
+          if (offline || failed) boot.querySelector('.bar').classList.add('bar--empty');
+          if (offline) window.addEventListener('online', function () { if (boot.isConnected) location.reload(); });
+        };
+        boot.querySelector('button').onclick = function () { location.reload(); };
+        window.addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') show(true); }, true);
+        setTimeout(show, 6000);
+      })();
+    </script>
+    <div id="top-band" aria-hidden="true"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

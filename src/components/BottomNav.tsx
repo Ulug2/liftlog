@@ -23,13 +23,12 @@ export function BottomNav() {
     TABS.findIndex((t) => (t.end ? pathname === t.to : pathname.startsWith(t.to))),
   );
   return (
-    <nav className="bottom-nav">
+    <nav className="bottom-nav" aria-label="Main">
       {active && (
         <button className="resume-bar" onClick={() => navigate('/workout')}>
-          <span className="resume-bar__dot" />
-          <span style={{ flex: 1, minWidth: 0 }}>
+          <span className="resume-bar__text">
             <span style={{ fontWeight: 600 }}>{active.workout_name_snapshot}</span>
-            <span className="muted"> · {active.paused_at ? 'Paused' : 'In progress'}</span>
+            <span className="muted"> {active.paused_at ? 'is paused' : 'in progress'}</span>
           </span>
           <span className="num" style={{ fontWeight: 600 }}>
             {fmtDuration(liveElapsedSeconds(active, now))}

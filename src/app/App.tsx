@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import { HashRouter, MemoryRouter, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { BottomNav } from '../components/BottomNav';
+import { ErrorBoundary } from '../components/ErrorBoundary';
+import { OfflineNotice } from '../components/OfflineNotice';
 import { ToastHost } from '../components/ui';
 import { useDb } from '../lib/db';
 import { syncConfigured } from '../lib/supabase';
@@ -24,7 +26,7 @@ const SettingsScreen = lazy(() => import('../features/settings/SettingsScreen'))
 const TAB_ROOTS = ['/', '/routine', '/progress', '/history'];
 const depth = (p: string) => p.split('/').filter(Boolean).length;
 
-/** Pick a page transition: tabs cross-fade, drilling in slides from the right, going back from the left. */
+/** Pick a page transition: tabs switch at once, drilling in slides from the right, going back from the left. */
 function useRouteTransition(pathname: string) {
   const prev = useRef(pathname);
   const cls = useRef('route--fade');
@@ -53,11 +55,14 @@ function Layout() {
     <div className="app-shell">
       <div className="app-scroll" ref={scroller} id="scroller">
         <div key={pathname} className={`route ${transition}`}>
-          <Suspense fallback={<div className="page" />}>
-            <Outlet />
-          </Suspense>
+          <ErrorBoundary>
+            <Suspense fallback={<div className="page" />}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </div>
       </div>
+      <OfflineNotice />
       <BottomNav />
     </div>
   );
@@ -82,7 +87,12 @@ const Router = import.meta.env.VITE_ROUTER === 'memory' ? MemoryRouter : HashRou
 
 export function App() {
   const db = useDb();
-  if (!db.ready || (syncConfigured && !db.sync.authChecked)) return <div className="boot" />;
+  const loading = !db.ready || (syncConfigured && !db.sync.authChecked);
+  // The loading screen is in index.html, so it shows before any script has run
+  useLayoutEffect(() => {
+    if (!loading) document.getElementById('boot')?.remove();
+  }, [loading]);
+  if (loading) return null;
   if (syncConfigured && !db.sync.userId) return <AuthScreen />;
   return (
     <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -101,8 +111,8 @@ export function App() {
           <Route path="settings" element={<SettingsScreen />} />
           <Route path="*" element={<HomeScreen />} />
         </Route>
-        <Route path="workout" element={<ActiveWorkout />} />
-        <Route path="summary/:sessionId" element={<WorkoutSummary />} />
+        <Route path="workout" element={<ErrorBoundary><ActiveWorkout /></ErrorBoundary>} />
+        <Route path="summary/:sessionId" element={<ErrorBoundary><WorkoutSummary /></ErrorBoundary>} />
       </Routes>
       <ToastHost />
     </Router>

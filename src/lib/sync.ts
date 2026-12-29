@@ -26,8 +26,10 @@ import {
   resetLocal,
   rowForKey,
   setSyncState,
+  update,
 } from './db';
-import { getSupabase, syncConfigured } from './supabase';
+import { isNetworkError } from './online';
+import { AUTH_KEY, getSupabase, syncConfigured } from './supabase';
 
 let userId: string | null = null;
 let running = false;
@@ -41,6 +43,23 @@ function schedule(delay: number) {
   timer = setTimeout(() => void syncNow(), delay);
 }
 
+interface SavedLogin {
+  id: string;
+  email: string | null;
+  /** null once it needs renewing */
+  token: string | null;
+}
+
+function savedLogin(): SavedLogin | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(AUTH_KEY) ?? 'null') as Session | null;
+    if (!s?.user?.id) return null;
+    return { id: s.user.id, email: s.user.email ?? null, token: (s.expires_at ?? 0) * 1000 > Date.now() + 30_000 ? s.access_token : null };
+  } catch {
+    return null;
+  }
+}
+
 export async function startSync() {
   if (started) return;
   started = true;
@@ -48,55 +67,110 @@ export async function startSync() {
     setSyncState({ status: 'local', authChecked: true });
     return;
   }
-  const sb = await getSupabase()!;
-  // Reads the saved login from this device (no network needed), so the app opens offline too.
-  let session: Session | null = null;
-  try {
-    session = (await sb.auth.getSession()).data.session;
-  } catch {
-    session = null;
+  // Open at once with the login saved on this device. Checking it can need the network (it
+  // expires every hour), and that can take half a minute on bad gym wifi.
+  const saved = savedLogin();
+  if (saved && saved.id === getMeta<string>('syncUser')) {
+    setToken(saved.token);
+    setSyncState({ email: saved.email, userId: saved.id, authChecked: true });
   }
-  await handleSession(session);
-  setSyncState({ authChecked: true });
-  sb.auth.onAuthStateChange((event, s) => {
-    // Token refreshes keep the same user; only a real sign-out clears it.
-    if (event === 'SIGNED_OUT' || s) void handleSession(s);
+  window.addEventListener('online', () => {
+    setSyncState({ status: getState().sync.userId ? 'syncing' : 'local' });
+    void syncNow();
   });
-  window.addEventListener('online', () => schedule(0));
   window.addEventListener('offline', () => setSyncState({ status: 'offline' }));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') schedule(300);
   });
   onLocalChange(() => schedule(1500));
-  setInterval(() => schedule(0), 60_000);
+  setInterval(() => (userId ? schedule(0) : void syncNow()), 60_000);
+  await connect();
+}
+
+let listening = false;
+let connecting: Promise<void> | null = null;
+/** Check the saved login with the server. Runs again until it worked. */
+const connect = () =>
+  (connecting ??= checkLogin().finally(() => {
+    connecting = null;
+  }));
+
+async function checkLogin() {
+  // Still nothing after a few seconds: say so, while it keeps trying
+  const slow = setTimeout(() => getState().sync.userId && setSyncState({ status: 'offline' }), 5000);
+  try {
+    const sb = await getSupabase()!;
+    if (!listening) {
+      listening = true;
+      sb.auth.onAuthStateChange((event, s) => {
+        // Token refreshes keep the same user; only a real sign-out clears it.
+        if (event === 'SIGNED_OUT' || (s && event !== 'INITIAL_SESSION')) void handleSession(s);
+      });
+    }
+    const { session } = (await sb.auth.getSession()).data;
+    // No session but the login is still saved = the server couldn't be reached. Stay signed in;
+    // Supabase keeps retrying and reports back through onAuthStateChange.
+    if (session || !savedLogin()) await handleSession(session);
+    else setSyncState({ status: 'offline' });
+  } catch (err) {
+    console.warn('[liftlog] could not check the login', err);
+    if (getState().sync.userId) setSyncState({ status: 'offline' });
+  } finally {
+    clearTimeout(slow);
+    setSyncState({ authChecked: true });
+  }
 }
 
 let accessToken: string | null = null;
-/** Latest access token (kept fresh by Supabase's auto-refresh) for fire-and-forget requests. */
-export function getAccessToken() {
-  return accessToken;
+/** The current token, if there is one. */
+export const getAccessToken = () => accessToken;
+
+let waitingForToken: ((token: string) => void) | null = null;
+
+function setToken(token: string | null) {
+  accessToken = token;
+  if (!token || !waitingForToken) return;
+  const run = waitingForToken;
+  waitingForToken = null;
+  run(token);
 }
 
-async function handleSession(session: Session | null) {
-  accessToken = session?.access_token ?? null;
+/**
+ * Run with the access token: now, or once the login is renewed. Only the latest waiting call
+ * is kept, so scheduling a rest alert replaces an older cancel and the other way round.
+ */
+export function withAccessToken(run: (token: string) => void) {
+  waitingForToken = null;
+  if (accessToken) run(accessToken);
+  else waitingForToken = run;
+}
+
+let sessions: Promise<void> = Promise.resolve();
+/** One at a time, so a quick sign-out and sign-in can't overlap. */
+const handleSession = (session: Session | null) => (sessions = sessions.catch(() => {}).then(() => applySession(session)));
+
+async function applySession(session: Session | null) {
   const id = session?.user.id ?? null;
-  if (id === userId) return;
+  if (!id) waitingForToken = null;
+  setToken(session?.access_token ?? null);
+  if (id === userId && id === getState().sync.userId) return;
+  const previous = getMeta<string>('syncUser');
+  if (id && previous && previous !== id) {
+    // A different account signed in on this device: start clean, before anything is shown.
+    await resetLocal();
+  }
   userId = id;
   setSyncState({ email: session?.user.email ?? null, userId: id });
   if (!id) {
     setSyncState({ status: 'local' });
     return;
   }
-  const previous = getMeta<string>('syncUser');
-  if (previous && previous !== id) {
-    // A different account signed in on this device: start clean so data never mixes.
-    await resetLocal();
-  }
   if (previous !== id) {
     // First sync for this account on this device: upload anything logged before signing in.
     markAllDirty();
     putMeta('syncUser', id);
     putMeta('cursors', {});
+    setSyncState({ status: 'syncing' });
   }
   schedule(0);
 }
@@ -106,7 +180,11 @@ export function syncSoon() {
 }
 
 export async function syncNow() {
-  if (!userId) return;
+  if (!userId) {
+    // Opened without a connection: the saved login still has to be renewed
+    if (savedLogin()) await connect();
+    return;
+  }
   if (running) {
     rerun = true;
     return;
@@ -116,15 +194,25 @@ export async function syncNow() {
     return;
   }
   running = true;
-  setSyncState({ status: 'syncing', error: null });
+  // While the server is out of reach, retry quietly so the notice doesn't blink
+  if (getState().sync.status !== 'offline') setSyncState({ status: 'syncing', error: null });
   try {
+    const held = await splitsCanGo();
+    if (held) {
+      // Splits were waiting for their column. Pull first: a newer version from another device
+      // wins. Send what still waits as a new change, so devices that have the row take it too.
+      await pull();
+      for (const k of getOutbox()) if (k.startsWith('routines:')) update('routines', k.slice('routines:'.length), {});
+    }
     await push();
     await pull();
+    if (held) putMeta('rotationHeld', false);
     setSyncState({ status: 'idle', lastSyncedAt: nowIso(), error: null });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = err instanceof Error ? err.message : String((err as { message?: string } | null)?.message ?? err);
     console.warn('[liftlog] sync failed', err);
-    setSyncState({ status: navigator.onLine ? 'error' : 'offline', error: message });
+    // On wifi without internet the phone still says it is online; the failed request tells the truth
+    setSyncState({ status: navigator.onLine && !isNetworkError(message) ? 'error' : 'offline', error: message });
   } finally {
     running = false;
     if (rerun) {
@@ -132,6 +220,13 @@ export async function syncNow() {
       schedule(500);
     }
   }
+}
+
+/** True when splits were held back for lack of the column and it exists by now. */
+async function splitsCanGo(): Promise<boolean> {
+  if (!getMeta<boolean>('rotationHeld')) return false;
+  const { error } = await (await getSupabase()!).from('routines').select('rotation').limit(1);
+  return !error;
 }
 
 async function push() {
@@ -155,10 +250,22 @@ async function push() {
       const chunk = tableKeys.slice(i, i + 200);
       const rows = chunk.map((k) => [k, rowForKey(k)] as const).filter((x): x is [string, BaseRow] => !!x[1]);
       if (!rows.length) continue;
-      const { error } = await sb.from(table).upsert(
-        rows.map(([, r]) => ({ ...r, user_id: userId })),
-        { onConflict: 'id' },
-      );
+      const payload = rows.map(([, r]) => ({ ...r, user_id: userId }));
+      const { error } = await sb.from(table).upsert(payload, { onConflict: 'id' });
+      if (error && table === 'routines' && error.code === 'PGRST204') {
+        // The database doesn't have routines.rotation yet. Sync the rest so workouts aren't
+        // held up, and leave the routine queued: its split uploads once the column exists.
+        const { error: retry } = await sb.from(table).upsert(
+          payload.map((r) => {
+            const { rotation: _pending, ...rest } = r as typeof r & { rotation?: unknown };
+            return rest;
+          }),
+          { onConflict: 'id' },
+        );
+        if (retry) throw retry;
+        putMeta('rotationHeld', true);
+        continue;
+      }
       if (error) throw error;
       markClean(rows.map(([key, r]) => ({ key, updated_at: r.updated_at })));
     }
@@ -215,6 +322,16 @@ export async function signUp(email: string, password: string) {
 }
 
 export async function signOut() {
-  const sb = await getSupabase();
-  await sb?.auth.signOut();
+  // 'local' works without a connection too; the default keeps you signed in if the server is down
+  try {
+    await (await getSupabase())?.auth.signOut({ scope: 'local' });
+  } catch {
+    /* handled below */
+  }
+  try {
+    localStorage.removeItem(AUTH_KEY);
+  } catch {
+    /* storage blocked */
+  }
+  await handleSession(null);
 }

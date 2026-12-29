@@ -12,6 +12,7 @@ npm install
 npm run dev        # http://localhost:5173
 npm run build      # type-check + production build into dist/
 npm run preview    # serve dist/ (service worker active)
+npm run verify     # the one check: lint, types, unit tests, build, browser tests
 ```
 
 The app works fully **without** Supabase: everything is stored on the device in IndexedDB.
@@ -25,7 +26,7 @@ The app works fully **without** Supabase: everything is stored on the device in 
 ## Turn on cloud sync (Supabase) for a new project
 
 1. Create a Supabase project.
-2. Run `supabase/migrations/20261119000000_init.sql` (SQL editor, or `supabase db push`).
+2. Run every file in `supabase/migrations/` in order (SQL editor, or `supabase db push`).
 3. Authentication → Providers → Email: enabled. Turning off "Confirm email" is optional (makes sign-up instant).
 4. Create `.env.local`:
    ```
@@ -63,8 +64,11 @@ public/                  manifest, service worker, icons
 
 - **Sign-in first.** With Supabase configured, the app opens on the sign-in screen. The session is stored on the device and refreshed automatically; only an explicit sign-out (or a revoked session) logs you out. Offline launches use the saved session.
 - **App frame layout.** The document never scrolls; content scrolls inside a fixed frame and the tab bar is a normal flex child. This keeps iOS Safari's toolbar and rubber-band scrolling from moving the tab bar.
-- **Motion** lives in `src/styles/motion.css`: tab cross-fades, push/pop slides, sheets that animate out, a sliding tab indicator, staggered lists, set-completion pops and chart draw-in. All of it is disabled when the phone's Reduce Motion setting is on.
-
+- **The split is a rotation, not a calendar.** `routines.rotation` holds day ids and rest days in training order, plus where the split stood when it was last edited. The next workout is found by replaying completed workouts through it (`src/lib/rotation.ts`); weekdays play no part. Rest slots are a hint and never block. With no saved rotation, one is derived from the old weekday schedule.
+- **The top edge.** iOS 26 blurs content under a translucent status bar. The app uses the `default` status bar plus a solid fixed strip (`#top-band` in `index.html`). Don't add a transform, filter or opacity to it. iOS reads the status-bar setting only when the app is added to the Home Screen.
+- **Opening never waits for the network.** The saved login on the device opens the app; Supabase renews it in the background (`startSync`). The loading screen is plain HTML in `index.html`, so it shows before any script.
+- **Colour.** Greys plus one accent (`--accent`, plate yellow), used only for the main action, the next workout, a running rest and records. Finished things are white.
+- **Motion** lives in `src/styles/motion.css` and only explains where something came from. Tabs switch in 100ms or less. Reduce Motion turns it off.
 - **Local-first.** Every tap writes to memory and IndexedDB immediately; the UI never waits for the network. Changed rows go into an outbox that syncs in the background.
 - **Timers use timestamps, never intervals.** The workout keeps `started_at`, `paused_at`, `total_paused_seconds`; the rest timer keeps `endsAt`. Displayed time is recomputed from `Date.now()` on every tick and whenever the app becomes visible, so locking the phone or switching apps doesn't drift it.
 - **History is immutable to routine edits.** Starting a workout snapshots each exercise's name, equipment, type and targets into `workout_exercises`. Renaming an exercise or changing 3 → 4 sets never rewrites old sessions.
@@ -72,7 +76,7 @@ public/                  manifest, service worker, icons
 - **Weights are stored in kg** and converted for display. Switching units never changes data. Each exercise can override the unit (e.g. a machine labelled in kg).
 - **Variations stay separate.** Cable Fly and Machine Fly are separate exercises; `category` is only for grouping.
 - **Unknown ≠ zero.** Empty fields are `null`. Sessions have a `source` ('app' | 'import') so a future Apple Notes import can store incomplete data honestly.
-- **Skips and rest days are `day_logs`**, never workouts. They don't count toward stats and don't move the schedule.
+- **Skips and rest days are `day_logs`**, never workouts. They don't count toward stats and don't move the split.
 - **Sync conflicts:** client-generated UUIDs make uploads idempotent (no duplicate sessions on retry). Newest `updated_at` wins on both sides; a database trigger refuses stale overwrites. Deletes are soft (`deleted_at`) so they sync.
 - **Estimated 1RM** uses Epley, only for weight × reps sets of 1–12 reps, and is labelled as an estimate.
 
@@ -87,13 +91,13 @@ One notification only: **"Rest over"**, delivered at the moment the rest timer e
 
 ### iPhone caveats worth knowing
 
-- iOS suspends JavaScript in the background; the rest-over alert therefore comes from the server as a push notification (see above). Without notifications enabled, the app shows "Rest complete" the moment you come back and the time is exact.
+- iOS suspends JavaScript in the background; the rest-over alert therefore comes from the server as a push notification (see above). Without notifications enabled, the app shows "Rest is over" the moment you come back and the time is exact.
 - iOS may clear site data for web apps that go unused for several weeks. Installing to the Home Screen and turning on sync protects against this. The app also asks for persistent storage.
 - Screen wake lock keeps the display on during a workout on iOS 16.4+.
 
-## Tests performed
+## Tests
 
-An automated browser run at iPhone size (390×844) covering spec §21: build a day with exercises and targets, drag-reorder, start the workout, apply to remaining sets, edit sets independently, complete sets with the rest timer, check the timer stays accurate across a simulated 8-minute close/reopen, restore the unfinished workout (sets, values, current exercise), undo a set, pause the timer, add/remove a set, skip an exercise, finish → summary, check the second workout is prefilled with nothing auto-completed, edit the routine and rename an exercise without changing the old session, correct history, and skip a day with a reason without it counting as a workout.
+`npm run verify` runs everything. Browser tests are in `e2e/` (Playwright, iPhone-sized, no account needed), unit tests in `src/lib/__tests__/`. Every browser test also fails on a console error. The status-bar blur itself can only be checked on a real iPhone.
 
 ## Later phases (not built yet)
 

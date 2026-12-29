@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { getState } from '../../lib/db';
 import { discardWorkout, startWorkout } from '../../lib/actions';
 import { workoutIndex } from '../../lib/queries';
-import { Sheet } from '../../components/ui';
+import { hideToast, Sheet } from '../../components/ui';
+import { HoldButton } from '../../components/HoldButton';
 
 /** Start a workout — or, if one is already running, offer to resume it instead. */
 export function useStartWorkout() {
@@ -11,6 +12,7 @@ export function useStartWorkout() {
   const [pending, setPending] = useState<string | null | undefined>(undefined);
 
   const start = (dayId: string | null) => {
+    hideToast(); // it would cover the rest timer
     if (workoutIndex(getState().tables).active) {
       setPending(dayId);
       return;
@@ -35,9 +37,9 @@ export function useStartWorkout() {
         >
           Resume {active?.workout_name_snapshot}
         </button>
-        <button
-          className="btn btn--danger btn--block"
-          onClick={() => {
+        <HoldButton
+          className="btn--block"
+          onConfirm={() => {
             if (active) discardWorkout(active.id);
             const id = pending ?? null;
             setPending(undefined);
@@ -45,8 +47,8 @@ export function useStartWorkout() {
             navigate('/workout');
           }}
         >
-          Discard it and start new
-        </button>
+          Hold to discard it and start the new one
+        </HoldButton>
       </div>
     </Sheet>
   );

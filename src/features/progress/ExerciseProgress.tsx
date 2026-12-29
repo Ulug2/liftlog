@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Trophy } from 'lucide-react';
+import { ChevronRight, Trophy } from 'lucide-react';
 import { useDb } from '../../lib/db';
 import { exerciseProgress, workoutIndex, type ProgressPoint } from '../../lib/queries';
 import { EmptyState, Segmented, Sheet, Stat } from '../../components/ui';
+import { PageHeader } from '../../components/PageHeader';
+import { meta } from '../../utils/text';
 import { LineChart, type ChartPoint } from '../../components/LineChart';
 import { fmtSet } from '../../components/SetTable';
 import { fmtDate } from '../../utils/dates';
@@ -75,7 +77,7 @@ export default function ExerciseProgressScreen() {
   if (!exercise) {
     return (
       <div className="page">
-        <EmptyState icon={<Trophy size={22} />} title="Exercise not found" />
+        <EmptyState title="Exercise not found" />
       </div>
     );
   }
@@ -91,22 +93,12 @@ export default function ExerciseProgressScreen() {
 
   return (
     <div className="page">
-      <header className="page-header">
-        <button className="icon-btn" style={{ marginLeft: -12 }} onClick={() => navigate(-1)} aria-label="Back">
-          <ChevronLeft size={26} />
-        </button>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="page-title" style={{ fontSize: 20 }}>{exercise.name}</div>
-          <div className="page-subtitle">{[exercise.equipment, typeLabel(exercise.exercise_type)].filter(Boolean).join(' · ')}</div>
-        </div>
-      </header>
+      <PageHeader back title={exercise.name} subtitle={meta(exercise.equipment, typeLabel(exercise.exercise_type))} />
 
       {prog.points.length === 0 ? (
-        <div className="card">
-          <EmptyState icon={<Trophy size={22} />} title="No completed sets yet">
+        <EmptyState title="No completed sets yet">
             Progress appears after you complete this exercise in a workout.
           </EmptyState>
-        </div>
       ) : (
         <>
           <div className="stat-grid">
@@ -123,11 +115,11 @@ export default function ExerciseProgressScreen() {
           </div>
 
           <section className="section">
-            <div className="card chart-card">
+            <div>
               {metrics.length > 1 && <Segmented value={metric} onChange={setMetric} options={metrics} />}
-              <div className="chart-card__unit faint">
+              <div className="hint chart__caption">
                 {metric === 'weight' ? 'Heaviest set per session' : metric === 'e1rm' ? 'Best estimated 1RM per session (Epley, 1–12 reps)' : metric === 'reps' ? 'Most reps in a set' : metric === 'volume' ? 'Total per session' : 'Best per session'}
-                {yUnit && ` · ${yUnit}`}
+                {yUnit && `, in ${yUnit}`}
               </div>
               <LineChart points={chart} formatY={formatY} />
             </div>
@@ -136,7 +128,7 @@ export default function ExerciseProgressScreen() {
           {usesWeight(type) && prog.repRecords.length > 0 && (
             <section className="section">
               <div className="section-head">
-                <span className="section-title">Rep records</span>
+                <h2 className="section-title">Rep records</h2>
               </div>
               <div className="list">
                 {prog.repRecords.slice(0, 8).map((r) => (
@@ -152,7 +144,7 @@ export default function ExerciseProgressScreen() {
 
           <section className="section">
             <div className="section-head">
-              <span className="section-title">Sessions</span>
+              <h2 className="section-title">Sessions</h2>
             </div>
             <div className="list">
               <div className="list-row history-head">
@@ -166,7 +158,7 @@ export default function ExerciseProgressScreen() {
                   <span className="num muted" style={{ width: 70, fontSize: 14 }}>{fmtDate(p.session.started_at, { month: 'short', day: 'numeric' })}</span>
                   <span className="num" style={{ flex: 1, fontWeight: 600 }}>
                     {p.stats.topSet ? fmtSet(p.stats.topSet, type, unit) : '–'}
-                    {p.isPR && <Trophy size={14} className="accent" style={{ marginLeft: 6, verticalAlign: -2 }} />}
+                    {p.isPR && <Trophy size={14} className="accent" aria-label="Record" style={{ marginLeft: 6, verticalAlign: -2 }} />}
                   </span>
                   <span className="num muted" style={{ width: 40, textAlign: 'right' }}>{p.stats.completedSets}</span>
                   <ChevronRight size={16} className="faint" />

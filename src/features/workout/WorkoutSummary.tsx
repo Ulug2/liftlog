@@ -1,8 +1,9 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import { Check, Trophy } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import { useDb } from '../../lib/db';
-import { bestsFor, exercisesPerformed, sessionSummary, setIsPR, workoutIndex } from '../../lib/queries';
+import { bestsFor, exercisesPerformed, sessionSummary, setIsPR, splitState, workoutIndex } from '../../lib/queries';
 import { Stat } from '../../components/ui';
+import { PageHeader } from '../../components/PageHeader';
 import { fmtSet } from '../../components/SetTable';
 import { fmtDate, fmtDuration } from '../../utils/dates';
 import { fmtVolume } from '../../utils/units';
@@ -16,6 +17,7 @@ export function WorkoutSummary() {
   if (!session) return null;
   const sum = sessionSummary(idx, session.id);
   const unit = db.profile.weight_unit;
+  const split = splitState(db);
 
   const prs: { name: string; text: string }[] = [];
   for (const we of idx.weBySession.get(session.id) ?? []) {
@@ -31,14 +33,7 @@ export function WorkoutSummary() {
     <div className="screen">
       <div className="screen__scroll">
     <div className="page page--no-nav summary">
-      <div className="summary__hero">
-        <div className="summary__check">
-          <Check size={30} strokeWidth={3} />
-        </div>
-        <div className="eyebrow">Workout completed</div>
-        <h1 className="summary__title">{session.workout_name_snapshot}</h1>
-        <div className="muted">{fmtDate(session.started_at, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-      </div>
+      <PageHeader title={`${session.workout_name_snapshot} done`} subtitle={fmtDate(session.started_at, { weekday: 'long', month: 'long', day: 'numeric' })} />
 
       <div className="stat-grid">
         <Stat label="Duration" value={fmtDuration(session.duration_seconds)} />
@@ -47,10 +42,12 @@ export function WorkoutSummary() {
         <Stat label="Volume" value={sum.volumeKg ? fmtVolume(sum.volumeKg, unit) : '–'} />
       </div>
 
+      {split.nextDay && <p className="summary__next">Next in your split: {split.nextDay.name}{split.next!.restsBefore > 1 ? `, after ${split.next!.restsBefore} rest days` : split.next!.restsBefore ? ', after a rest day' : ''}.</p>}
+
       {prs.length > 0 && (
         <section className="section">
           <div className="section-head">
-            <span className="section-title">Personal records</span>
+            <h2 className="section-title">New records</h2>
           </div>
           <div className="list">
             {prs.map((p) => (
@@ -59,7 +56,7 @@ export function WorkoutSummary() {
                 <div className="list-row__main">
                   <div className="list-row__title">{p.name}</div>
                 </div>
-                <span className="num accent" style={{ fontWeight: 600 }}>{p.text}</span>
+                <span className="num strong">{p.text}</span>
               </div>
             ))}
           </div>

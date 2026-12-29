@@ -7,6 +7,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import {
+  type Routine,
   TABLES,
   type BaseRow,
   type Profile,
@@ -146,11 +147,8 @@ export async function initDb() {
   };
   notify();
   // Ask the browser not to evict our data under storage pressure.
-  try {
-    await navigator.storage?.persist?.();
-  } catch {
-    /* ignore */
-  }
+  // Not awaited: the first screen shouldn't wait for the answer.
+  navigator.storage?.persist?.().catch(() => {});
 }
 
 /* ------------------------------------------------------------------ */
@@ -282,8 +280,10 @@ export function applyRemote(table: TableName, rows: BaseRow[]) {
     for (const r of rows) {
       const local = state.tables[table][r.id] as BaseRow | undefined;
       if (local && local.updated_at >= r.updated_at) continue;
-      stage(table, r, false);
-      outbox.delete(`${table}:${r.id}`);
+      // A database without routines.rotation sends rows without it: keep the local split queued
+      const split = table === 'routines' && !('rotation' in r) ? (local as Routine | undefined)?.rotation : undefined;
+      stage(table, split ? ({ ...r, rotation: split } as BaseRow) : r, false);
+      if (!split) outbox.delete(`${table}:${r.id}`);
       changed = true;
     }
   } finally {

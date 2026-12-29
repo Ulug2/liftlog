@@ -12,7 +12,7 @@ type Spec = [name: string, equipment: string | null, type: ExerciseType, sets: n
 const DAYS: { name: string; focus: string; weekdays: number[]; exercises: Spec[] }[] = [
   {
     name: 'Push',
-    focus: 'Chest · Shoulders · Triceps',
+    focus: 'Chest, Shoulders, Triceps',
     weekdays: [1],
     exercises: [
       ['Barbell Bench Press', 'Barbell', 'weight', 4, 6, 8, 180, 145, 5, 'Keep shoulder blades retracted'],
@@ -25,7 +25,7 @@ const DAYS: { name: string; focus: string; weekdays: number[]; exercises: Spec[]
   },
   {
     name: 'Pull',
-    focus: 'Back · Biceps · Rear delts',
+    focus: 'Back, Biceps, Rear delts',
     weekdays: [2],
     exercises: [
       ['Pull-Up', 'Bodyweight', 'bodyweight', 3, 6, 10, 150, 0, 0],
@@ -37,7 +37,7 @@ const DAYS: { name: string; focus: string; weekdays: number[]; exercises: Spec[]
   },
   {
     name: 'Legs',
-    focus: 'Quads · Hamstrings · Calves',
+    focus: 'Quads, Hamstrings, Calves',
     weekdays: [3],
     exercises: [
       ['Back Squat', 'Barbell', 'weight', 4, 5, 8, 210, 185, 5],
@@ -49,7 +49,7 @@ const DAYS: { name: string; focus: string; weekdays: number[]; exercises: Spec[]
   },
   {
     name: 'Upper Body',
-    focus: 'Chest · Back · Arms',
+    focus: 'Chest, Back, Arms',
     weekdays: [5],
     exercises: [
       ['Incline Bench Press', 'Barbell', 'weight', 3, 6, 8, 150, 125, 5],

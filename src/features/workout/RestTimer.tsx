@@ -28,10 +28,10 @@ export function RestTimer({ rest }: { rest: RestState }) {
   }, [done, running]);
 
   return (
-    <div className={`rest-timer${done ? ' is-done' : ''}`} role="timer" aria-live="polite">
+    <div className={`rest-timer${done ? ' is-done' : ''}`} role="timer">
       <div className="rest-timer__bar" style={{ transform: `scaleX(${pct})` }} />
       <div className="rest-timer__label">
-        <span className="rest-timer__caption">{done ? 'Rest complete' : running ? 'Rest' : 'Rest paused'}</span>
+        <span className="rest-timer__caption">{done ? 'Rest is over' : running ? 'Rest' : 'Rest paused'}</span>
         <span className="rest-timer__time num">{done ? fmtClock(0) : fmtClock(remaining)}</span>
       </div>
       {!done && (

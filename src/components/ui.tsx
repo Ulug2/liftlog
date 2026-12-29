@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Minus, Plus, X } from 'lucide-react';
-import { WEEKDAY_LETTER, WEEK_ORDER } from '../utils/dates';
 
 /* ---------------------------------- Sheet ---------------------------------- */
 
@@ -30,7 +29,6 @@ export function Sheet({
       setClosing(false);
       return;
     }
-    if (!mounted) return;
     setClosing(true);
     const t = setTimeout(() => {
       setMounted(false);
@@ -38,6 +36,20 @@ export function Sheet({
     }, 260);
     return () => clearTimeout(t);
   }, [open]);
+
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || !mounted) return;
+    const before = document.activeElement as HTMLElement | null;
+    // A field with autoFocus keeps focus; otherwise the sheet itself takes it
+    const autoFocused = panel.current?.contains(before);
+    if (!autoFocused) panel.current?.focus();
+    const el = panel.current;
+    return () => {
+      if (!autoFocused && before?.isConnected) before.focus({ preventScroll: true });
+      else if (el?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    };
+  }, [open, mounted]);
 
   useEffect(() => {
     if (!open) return;
@@ -52,11 +64,11 @@ export function Sheet({
   return createPortal(
     <>
       <div className={`sheet-backdrop${cls}`} onClick={onClose} />
-      <div className={`sheet${cls}`} role="dialog" aria-modal="true" aria-hidden={closing || undefined}>
+      <div ref={panel} tabIndex={-1} className={`sheet${cls}`} role="dialog" aria-modal="true" aria-label={typeof view.title === 'string' ? view.title : undefined} aria-hidden={closing || undefined}>
         <div className="sheet__grip" />
         {view.title != null && (
           <div className="sheet__head">
-            <div className="sheet__title">{view.title}</div>
+            <h2 className="sheet__title">{view.title}</h2>
             <button className="icon-btn" onClick={onClose} aria-label="Close">
               <X size={20} />
             </button>
@@ -84,7 +96,7 @@ export function ActionSheet({
 }) {
   return (
     <Sheet open={open} onClose={onClose} title={title}>
-      <div className="action-list" style={{ margin: '0 -8px' }}>
+      <div className="action-list" >
         {actions
           .filter((a) => !a.hidden)
           .map((a) => (
@@ -125,7 +137,7 @@ export function Stepper({
   label?: string;
 }) {
   return (
-    <div className="stepper" aria-label={label}>
+    <div className="stepper">
       <button type="button" aria-label={`Decrease ${label ?? ''}`} onClick={() => onChange(Math.max(min, value - step))}>
         <Minus size={18} />
       </button>
@@ -165,46 +177,25 @@ export function Segmented<T extends string>({
   );
 }
 
-/* ----------------------------- Weekday picker ----------------------------- */
-
-export function WeekdayPicker({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
-  return (
-    <div className="weekday-picker">
-      {WEEK_ORDER.map((d) => {
-        const on = value.includes(d);
-        return (
-          <button
-            key={d}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onChange(on ? value.filter((x) => x !== d) : [...value, d].sort())}
-          >
-            {WEEKDAY_LETTER[d]}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 /* ---------------------------------- Field ---------------------------------- */
 
-export function Field({ label, children }: { label: string; children: ReactNode }) {
+/** `group` is for controls made of several buttons (a <label> would press the first one). */
+export function Field({ label, group = false, children }: { label: string; group?: boolean; children: ReactNode }) {
+  const Tag = group ? 'div' : 'label';
   return (
-    <label className="field">
+    <Tag className="field" role={group ? 'group' : undefined} aria-label={group ? label : undefined}>
       <span className="field__label">{label}</span>
       {children}
-    </label>
+    </Tag>
   );
 }
 
 /* ---------------------------------- Empty ---------------------------------- */
 
-export function EmptyState({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
+export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="empty">
-      <div className="empty__icon">{icon}</div>
-      <div className="empty__title">{title}</div>
+      <h2 className="empty__title">{title}</h2>
       {children}
     </div>
   );
@@ -237,6 +228,14 @@ export function showToast(message: string, action?: { label: string; onClick: ()
   }, 4000);
 }
 
+export function hideToast() {
+  toast = null;
+  toastListeners.forEach((l) => l());
+}
+
+/** 'smooth' unless Reduce Motion is on */
+export const smooth = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
 export function ToastHost() {
   const t = useSyncExternalStore(
     (fn) => {
@@ -252,7 +251,6 @@ export function ToastHost() {
       {t.action && (
         <button
           className="text-btn"
-          style={{ minHeight: 32 }}
           onClick={() => {
             t.action!.onClick();
             toast = null;

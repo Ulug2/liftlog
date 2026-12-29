@@ -17,7 +17,7 @@ export function NotificationsCard() {
 
   if (status === 'unsupported') {
     return (
-      <div className="card muted" style={{ fontSize: 14 }}>
+      <div className="muted">
         This browser doesn’t support notifications.
       </div>
     );
@@ -25,10 +25,10 @@ export function NotificationsCard() {
 
   if (status === 'needs-install') {
     return (
-      <div className="card row" style={{ alignItems: 'flex-start', gap: 12 }}>
+      <div className="row" style={{ alignItems: 'flex-start', gap: 12 }}>
         <Smartphone size={20} className="muted" style={{ flex: 'none', marginTop: 2 }} />
         <p className="muted" style={{ fontSize: 14 }}>
-          On iPhone, notifications only work in the installed app. Add LiftLog to your Home Screen (Share → Add to Home Screen), open it from there, and turn this on.
+          On iPhone, notifications only work in the installed app. Add LiftLog to your Home Screen (Share, then Add to Home Screen), open it from there, and turn this on.
         </p>
       </div>
     );
@@ -44,7 +44,7 @@ export function NotificationsCard() {
             {status === 'on'
               ? 'On. You’ll get one alert when your rest is over (only while LiftLog isn’t open). Tap it to go back to your workout.'
               : status === 'denied'
-                ? 'Blocked. Allow them in iPhone Settings → Notifications → LiftLog.'
+                ? 'Blocked. Allow them in iPhone Settings, Notifications, LiftLog.'
                 : 'Get one alert when your rest is over, even with the phone locked.'}
           </div>
           {msg && (
@@ -57,7 +57,7 @@ export function NotificationsCard() {
       {status === 'off' && (
         <button className="list-row" onClick={turnOn} disabled={busy}>
           <span className="list-row__main" style={{ fontWeight: 600 }}>
-            {busy ? 'Turning on…' : 'Turn on'}
+            {busy ? 'Turning on' : 'Turn on'}
           </span>
         </button>
       )}

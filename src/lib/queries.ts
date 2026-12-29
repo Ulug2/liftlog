@@ -16,7 +16,8 @@ import type {
 } from '../types/models';
 import type { AppState } from './db';
 import { epley1RM, setStats, supportsE1RM, usesWeight, type SetStats } from '../utils/calculations';
-import { addDays, localDateKey, startOfWeek } from '../utils/dates';
+import { addDays, dateFromKey, localDateKey, startOfWeek } from '../utils/dates';
+import { effectiveRotation, nextUp, replay, savedPlace, stepBack, restDue, type NextUp, type Slot } from './rotation';
 
 export const alive = <T extends { deleted_at: string | null }>(rows: Record<string, T>): T[] =>
   Object.values(rows).filter((r) => !r.deleted_at);
@@ -63,14 +64,53 @@ export function listExercises(t: TableState, includeArchived = false): Exercise[
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function exerciseLabel(e: { name: string; equipment: string | null }) {
-  return e.equipment ? `${e.name}` : e.name;
+/** The active split, where the last workout left it, and what comes next. */
+export interface SplitState {
+  slots: Slot[];
+  /** slot of the last workout, -1 before the first one */
+  position: number;
+  /** slots trained in the current round */
+  done: number[];
+  next: NextUp | null;
+  nextDay: RoutineDay | null;
+  /** last completed workout that belongs to this split */
+  last: WorkoutSession | null;
+  /** calendar days since that workout */
+  daysSince: number | null;
+  /** today is a rest day in the split */
+  restToday: boolean;
 }
 
-/** Days scheduled for a given weekday in the active routine. */
-export function scheduledDaysFor(s: AppState, date = new Date()): RoutineDay[] {
-  const r = activeRoutine(s);
-  return routineDays(s.tables, r?.id).filter((d) => d.scheduled_weekdays.includes(date.getDay()));
+export function splitState(s: AppState, now = new Date()): SplitState {
+  const routine = activeRoutine(s);
+  const days = routineDays(s.tables, routine?.id);
+  const slots = effectiveRotation(routine?.rotation, days);
+  const since = routine?.rotation?.since;
+  const inSplit = new Set(slots);
+  const sessions = workoutIndex(s.tables).completed.filter((x) => x.routine_day_id && inSplit.has(x.routine_day_id));
+  const place = savedPlace(routine?.rotation, days);
+  // The workout the split was anchored to is already counted, whatever its time says now
+  const later = since ? sessions.filter((x) => x.id !== since.session && Date.parse(x.started_at) > Date.parse(since.started_at)) : sessions;
+  if (since && !sessions.some((x) => x.id === since.session) && s.tables.workout_sessions[since.session]?.deleted_at) {
+    // It was deleted, so go back to the workout before it
+    const before = sessions.find((x) => !later.includes(x));
+    place.done = place.done.filter((i) => i !== place.position);
+    place.position = stepBack(slots, place.position, before?.routine_day_id ?? null);
+  }
+  const { position, done } = replay(slots, later.map((x) => x.routine_day_id).reverse(), place);
+  const next = nextUp(slots, position);
+  const last = sessions[0] ?? null;
+  const daysSince = last ? Math.max(0, Math.round((dateFromKey(localDateKey(now)).getTime() - dateFromKey(localDateKey(last.started_at)).getTime()) / 86_400_000)) : null;
+  return {
+    slots,
+    position,
+    done,
+    next,
+    nextDay: next ? s.tables.routine_days[next.dayId] : null,
+    last,
+    daysSince,
+    restToday: !!next && restDue(next.restsBefore, daysSince),
+  };
 }
 
 /** A routine day has been used if any session references it. */
@@ -341,14 +381,6 @@ export function workoutsThisWeek(idx: WorkoutIndex, ref = new Date()) {
     const k = localDateKey(s.started_at);
     return k >= startKey && k < endKey;
   }).length;
-}
-
-/** How many days the active routine schedules per week (for "3 / 5"). */
-export function plannedPerWeek(s: AppState) {
-  const r = activeRoutine(s);
-  const days = new Set<number>();
-  for (const d of routineDays(s.tables, r?.id)) d.scheduled_weekdays.forEach((w) => days.add(w));
-  return days.size;
 }
 
 /** Consecutive weeks (ending this or last week) with at least one workout. */

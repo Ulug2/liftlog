@@ -9,13 +9,19 @@ export const SUPABASE_KEY = key ?? '';
 /** Sync is optional: without these env vars the app runs fully local. */
 export const syncConfigured = Boolean(url && key);
 
+/** Where Supabase keeps the login on this device. */
+export const AUTH_KEY = 'liftlog-auth';
+
 let client: Promise<SupabaseClient> | null = null;
 
 /** Loaded lazily so the Supabase SDK never slows down the first paint. */
 export function getSupabase(): Promise<SupabaseClient> | null {
   if (!syncConfigured) return null;
-  client ??= import('@supabase/supabase-js').then(({ createClient }) =>
-    createClient(url!, key!, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'liftlog-auth' } }),
-  );
+  client ??= import('@supabase/supabase-js')
+    .then(({ createClient }) => createClient(url!, key!, { auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY } }))
+    .catch((err) => {
+      client = null; // try again next time
+      throw err;
+    });
   return client;
 }

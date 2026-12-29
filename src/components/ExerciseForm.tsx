@@ -19,7 +19,7 @@ export const EQUIPMENT = [
 export const EXERCISE_TYPES: { value: ExerciseType; label: string; hint: string }[] = [
   { value: 'weight', label: 'Weight × reps', hint: 'Bench press, rows, curls' },
   { value: 'bodyweight', label: 'Bodyweight reps', hint: 'Push-ups, pull-ups' },
-  { value: 'weighted_bodyweight', label: 'Weighted bodyweight', hint: 'Weighted dips — log the added load' },
+  { value: 'weighted_bodyweight', label: 'Weighted bodyweight', hint: 'Weighted dips. Log the added load' },
   { value: 'time', label: 'Time', hint: 'Plank, dead hang' },
   { value: 'distance', label: 'Distance + time', hint: 'Sled push, carries, run' },
 ];
@@ -56,8 +56,7 @@ export function ExerciseForm({
 
   return (
     <form
-      className="stack"
-      style={{ gap: 14 }}
+      className="stack form"
       onSubmit={(e) => {
         e.preventDefault();
         if (!name.trim()) return;
@@ -95,12 +94,12 @@ export function ExerciseForm({
           </select>
         </Field>
       </div>
-      {hint && <p className="faint" style={{ fontSize: 13, marginTop: -6 }}>{hint}</p>}
+      {hint && <p className="hint">{hint}</p>}
       <Field label="Category (optional grouping)">
         <input className="input" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Chest fly" />
       </Field>
       {(type === 'weight' || type === 'weighted_bodyweight') && (
-        <Field label="Weight unit for this exercise">
+        <Field group label="Weight unit for this exercise">
           <Segmented
             value={unit}
             onChange={setUnit}
@@ -113,10 +112,10 @@ export function ExerciseForm({
         </Field>
       )}
       <Field label="Notes">
-        <textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Form cues, seat height…" rows={2} />
+        <textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Form cues, seat height" rows={2} />
       </Field>
-      <p className="faint" style={{ fontSize: 13 }}>
-        Different machines, grips or equipment should be separate exercises — their weights are never compared.
+      <p className="hint">
+        Different machines, grips or equipment should be separate exercises, because their weights are never compared.
       </p>
       <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={!name.trim()}>
         {submitLabel}

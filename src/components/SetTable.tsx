@@ -34,7 +34,7 @@ export function fmtSet(s: Pick<WorkoutSet, 'weight_kg' | 'reps' | 'duration_seco
     case 'time':
       return s.duration_seconds != null ? `${s.duration_seconds}s` : '–';
     case 'distance':
-      return [s.distance_m != null ? `${fmtNum(s.distance_m, 0)} m` : null, s.duration_seconds != null ? `${s.duration_seconds}s` : null].filter(Boolean).join(' · ') || '–';
+      return [s.distance_m != null ? `${fmtNum(s.distance_m, 0)} m` : null, s.duration_seconds != null ? `${s.duration_seconds}s` : null].filter(Boolean).join(' in ') || '–';
     default:
       return s.weight_kg == null && s.reps == null ? '–' : `${fmtNum(toDisplay(s.weight_kg, unit), 2)} × ${s.reps ?? '–'}`;
   }
@@ -72,7 +72,7 @@ export function SetTable({
   const showPrev = mode === 'live';
   const [menuSet, setMenuSet] = useState<WorkoutSet | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
-  const grid = `${showPrev ? '36px minmax(0,1fr)' : '36px'} ${cols.map(() => 'minmax(0,1fr)').join(' ')} 48px`;
+  const grid = `${showPrev ? '44px minmax(0,1fr)' : '44px'} ${cols.map((c) => (c === 'weight' ? 'minmax(0,1.25fr)' : 'minmax(0,0.9fr)')).join(' ')} 48px`;
 
   const tryToggle = (s: WorkoutSet) => {
     unlockAudio();
@@ -111,14 +111,15 @@ export function SetTable({
                 const canRemove = !(mode === 'live' && s.completed);
                 if (canApply || canRemove) setMenuSet(s);
               }}
-              aria-label={`Set ${s.set_number} options`}
+              aria-label={`Set ${s.set_number} options${prSetIds.has(s.id) ? ', record' : ''}`}
             >
-              {prSetIds.has(s.id) ? <Trophy size={14} className="accent" /> : s.set_number}
+              {prSetIds.has(s.id) ? <Trophy size={16} className="accent" aria-label="Record" /> : s.set_number}
             </button>
             {showPrev && <span className="set-prev num">{prev ? fmtSet(prev, type, unit) : '–'}</span>}
             {cols.map((c) => (
               <NumberField
-                key={c}
+                // A new unit remounts the field, so a half-typed number is never saved in the other unit
+                key={`${c}-${unit}`}
                 id={`f-${c}-${s.id}`}
                 className="set-input num"
                 label={`Set ${s.set_number} ${header(c, type, unit)}`}

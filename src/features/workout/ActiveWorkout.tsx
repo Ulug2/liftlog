@@ -14,8 +14,8 @@ import {
   StickyNote,
   Trash2,
   Undo2,
-  Bell,
   X,
+  ArrowUpDown,
 } from 'lucide-react';
 import { useDb, getState } from '../../lib/db';
 import {
@@ -36,22 +36,30 @@ import {
   pauseWorkout,
   removeSet,
   removeWorkoutExercise,
+  reorder,
   resumeWorkout,
   setCurrentExercise,
   setExerciseNote,
   setExerciseSkipped,
+  switchUnit,
   uncompleteSet,
   updateSet,
 } from '../../lib/actions';
-import { ActionSheet, EmptyState, Sheet, showToast, useNow } from '../../components/ui';
+import { ActionSheet, EmptyState, Segmented, Sheet, showToast, smooth, useNow } from '../../components/ui';
+import { OfflineNotice } from '../../components/OfflineNotice';
+import { HoldButton } from '../../components/HoldButton';
+import { SortableList } from '../../components/SortableList';
 import { enableNotifications, useNotifyStatus } from '../../lib/notify';
 import { ExercisePicker } from '../../components/ExercisePicker';
 import { SetTable, fmtSet } from '../../components/SetTable';
 import { RestTimer } from './RestTimer';
-import { targetLabel } from '../routines/DayEditor';
+import { targetLabel } from '../routines/targetLabel';
 import { fmtDate, fmtDuration, fmtRest } from '../../utils/dates';
 import type { WeightUnit, WorkoutExercise, WorkoutSession } from '../../types/models';
 import { getMeta, putMeta, setWorkoutUi } from '../../lib/db';
+import { meta } from '../../utils/text';
+import { usesWeight } from '../../utils/calculations';
+import { shortName } from '../../lib/rotation';
 import { useWakeLock } from './useWakeLock';
 
 export function ActiveWorkout() {
@@ -62,6 +70,7 @@ export function ActiveWorkout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [ordering, setOrdering] = useState(false);
   const [direction, setDirection] = useState<'from-right' | 'from-left' | 'from-none'>('from-none');
   const scrollRef = useRef<HTMLDivElement>(null);
   const now = useNow(1000, !!session && !session.paused_at);
@@ -79,7 +88,7 @@ export function ActiveWorkout() {
       <div className="screen">
         <div className="screen__scroll">
         <div className="page page--no-nav">
-        <EmptyState icon={<Check size={24} />} title="No workout in progress">
+        <EmptyState title="No workout in progress">
           <button className="btn btn--primary" style={{ marginTop: 12 }} onClick={() => navigate('/')}>
             Go home
           </button>
@@ -112,7 +121,7 @@ export function ActiveWorkout() {
     if (target === currentIndex) return;
     setDirection(target > currentIndex ? 'from-right' : 'from-left');
     setCurrentExercise(id);
-    scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollRef.current?.scrollTo({ top: 0, behavior: smooth() });
   };
 
   const go = (delta: number) => {
@@ -125,6 +134,8 @@ export function ActiveWorkout() {
     navigate(`/summary/${session.id}`, { replace: true });
   };
 
+  const tryFinish = () => (setsTotal > setsDone || setsDone === 0 ? setFinishOpen(true) : doFinish());
+
   const currentSets = current ? idx.setsByWe.get(current.id) ?? [] : [];
   const currentDone = currentSets.length > 0 && currentSets.every((s) => s.completed);
   const nextEx = wes[currentIndex + 1];
@@ -132,17 +143,20 @@ export function ActiveWorkout() {
   return (
     <div className="screen workout screen--up">
       <header className="workout-head">
-        <button className="icon-btn" onClick={() => navigate('/')} aria-label="Minimize workout">
-          <ChevronDown size={26} />
+        <button className="tool-btn" onClick={() => navigate('/')}>
+          <ChevronDown size={22} aria-hidden />
+          Home
         </button>
         <div className="workout-head__center">
           <div className="workout-head__name">{session.workout_name_snapshot}</div>
           <div className={`workout-head__timer num${session.paused_at ? ' is-paused' : ''}`}>{fmtDuration(liveElapsedSeconds(session, now))}</div>
         </div>
-        <button className="icon-btn" onClick={() => setMenuOpen(true)} aria-label="Workout menu">
-          <Ellipsis size={22} />
+        <button className="tool-btn" onClick={() => setMenuOpen(true)}>
+          <Ellipsis size={22} aria-hidden />
+          More
         </button>
-        <button className="btn btn--sm btn--primary" onClick={() => (setsTotal > setsDone || setsDone === 0 ? setFinishOpen(true) : doFinish())}>
+        <button className="tool-btn" onClick={tryFinish}>
+          <Check size={22} aria-hidden />
           Finish
         </button>
       </header>
@@ -151,11 +165,13 @@ export function ActiveWorkout() {
       <div className="workout-progress">
         <div className="workout-progress__text">
           <span>
-            Exercises <b className="num">{exDone}/{counted.length}</b>
+            <b className="num">{setsDone}</b> of <b className="num">{setsTotal}</b> sets, <b className="num">{exDone}</b> of <b className="num">{counted.length}</b> exercises
           </span>
-          <span>
-            Sets <b className="num">{setsDone}/{setsTotal}</b>
-          </span>
+          {wes.length > 1 && (
+            <button className="reorder-btn" onClick={() => setOrdering(true)}>
+              <ArrowUpDown size={16} aria-hidden /> Reorder
+            </button>
+          )}
         </div>
         <div className="progress-bar">
           <div style={{ transform: `scaleX(${setsTotal ? setsDone / setsTotal : 0})` }} />
@@ -164,7 +180,7 @@ export function ActiveWorkout() {
 
       {session.paused_at && (
         <button className="paused-banner" onClick={() => resumeWorkout(session.id)}>
-          <Pause size={16} /> Workout paused — tap to resume
+          <Play size={16} aria-hidden /> Paused. Tap to resume
         </button>
       )}
 
@@ -176,16 +192,17 @@ export function ActiveWorkout() {
         {current ? (
           <ExerciseLogger key={current.id} session={session} we={current} idx={idx} direction={direction} />
         ) : (
-          <EmptyState icon={<Plus size={24} />} title="Empty workout">
+          <EmptyState title="Empty workout">
             <p style={{ marginBottom: 16 }}>Add exercises as you go.</p>
           </EmptyState>
         )}
-        <button className="btn btn--block btn--ghost" style={{ marginTop: 12 }} onClick={() => setAdding(true)}>
-          <Plus size={18} /> Add exercise to this workout
+        <button className="btn btn--block btn--ghost" onClick={() => setAdding(true)}>
+          <Plus size={18} aria-hidden /> Add exercise to this workout
         </button>
       </main>
       </div>
 
+      <OfflineNotice workout />
       <footer className="workout-foot">
         {ui?.rest && <RestTimer rest={ui.rest} />}
         <div className="workout-foot__nav">
@@ -200,7 +217,7 @@ export function ActiveWorkout() {
           ) : (
             <button
               className={`btn workout-foot__next${currentDone ? ' btn--primary' : ''}`}
-              onClick={() => (setsTotal > setsDone || setsDone === 0 ? setFinishOpen(true) : doFinish())}
+              onClick={tryFinish}
             >
               Finish workout
             </button>
@@ -216,13 +233,14 @@ export function ActiveWorkout() {
           session.paused_at
             ? { label: 'Resume workout', icon: <Play size={20} />, onClick: () => resumeWorkout(session.id) }
             : { label: 'Pause workout timer', icon: <Pause size={20} />, onClick: () => pauseWorkout(session.id) },
+          { label: 'Reorder exercises', icon: <ArrowUpDown size={20} />, hidden: wes.length < 2, onClick: () => setOrdering(true) },
           { label: 'Add exercise', icon: <Plus size={20} />, onClick: () => setAdding(true) },
           { label: 'Finish workout', icon: <Check size={20} />, onClick: () => setFinishOpen(true) },
           { label: 'Discard workout', icon: <Trash2 size={20} />, danger: true, onClick: () => setFinishOpen(true) },
         ]}
       />
 
-      <Sheet open={finishOpen} onClose={() => setFinishOpen(false)} title="Finish workout?">
+      <Sheet open={finishOpen} onClose={() => setFinishOpen(false)} title={`Finish ${shortName(session.workout_name_snapshot)}?`}>
         <p className="muted" style={{ marginBottom: 16 }}>
           {setsDone === 0
             ? 'No sets are completed yet. Discard this workout, or keep going.'
@@ -239,16 +257,46 @@ export function ActiveWorkout() {
           <button className="btn btn--block" onClick={() => setFinishOpen(false)}>
             Keep going
           </button>
-          <button
-            className="btn btn--danger btn--block"
-            onClick={() => {
+          <HoldButton
+            className="btn--block"
+            onConfirm={() => {
               discardWorkout(session.id);
               navigate('/', { replace: true });
             }}
           >
-            Discard workout
-          </button>
+            Hold to discard workout
+          </HoldButton>
         </div>
+      </Sheet>
+
+      <Sheet open={ordering} onClose={() => setOrdering(false)} title="Reorder exercises">
+        <p className="hint">Drag by the grip. This only changes today's workout, not your routine.</p>
+        <SortableList
+          items={wes}
+          label={(w) => w.exercise_name_snapshot}
+          onReorder={(next) => reorder('workout_exercises', next)}
+          renderItem={(w, handle) => {
+            const sets = idx.setsByWe.get(w.id) ?? [];
+            const done = sets.filter((s) => s.completed).length;
+            return (
+              <div className="slot-row">
+                {handle}
+                <button
+                  className="slot-row__main"
+                  onClick={() => {
+                    setOrdering(false);
+                    jumpTo(w.id);
+                  }}
+                >
+                  <span className="slot-row__name">{w.exercise_name_snapshot}</span>
+                  <span className="slot-row__sub">
+                    {meta(w.status === 'skipped' ? 'Skipped' : done === sets.length && done > 0 ? 'Done' : `${done} of ${sets.length} sets done`, w.id === current?.id && 'open now')}
+                  </span>
+                </button>
+              </div>
+            );
+          }}
+        />
       </Sheet>
 
       <ExercisePicker
@@ -267,7 +315,7 @@ export function ActiveWorkout() {
 function ExerciseStrip({ wes, idx, currentId, onPick }: { wes: WorkoutExercise[]; idx: WorkoutIndex; currentId?: string; onPick: (id: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('.is-current')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    ref.current?.querySelector<HTMLElement>('.is-current')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: smooth() });
   }, [currentId]);
   if (wes.length < 2) return null;
   return (
@@ -308,7 +356,8 @@ function ExerciseLogger({
   const exercise = db.tables.exercises[we.exercise_id];
   const unit: WeightUnit = exercise?.weight_unit ?? db.profile.weight_unit;
   const type = we.exercise_type_snapshot;
-  const sets = idx.setsByWe.get(we.id) ?? [];
+  const found = idx.setsByWe.get(we.id);
+  const sets = useMemo(() => found ?? [], [found]);
   const prev = previousPerformance(idx, we.exercise_id, session.id);
   const [menu, setMenu] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -333,10 +382,10 @@ function ExerciseLogger({
         <div style={{ minWidth: 0, flex: 1 }}>
           <h1 className="logger__name">{we.exercise_name_snapshot}</h1>
           <div className="logger__meta">
-            {[we.equipment_snapshot, targetLabel(we), we.rest_seconds ? `Rest ${fmtRest(we.rest_seconds)}` : null].filter(Boolean).join(' · ')}
+            {meta(we.equipment_snapshot, targetLabel(we), !!we.rest_seconds && `rest ${fmtRest(we.rest_seconds)}`)}
           </div>
         </div>
-        <button className="icon-btn icon-btn--filled" onClick={() => setMenu(true)} aria-label="Exercise options">
+        <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Exercise options">
           <Ellipsis size={20} />
         </button>
       </div>
@@ -344,14 +393,22 @@ function ExerciseLogger({
       {(we.routine_notes_snapshot || we.notes) && (
         <div className="logger__notes">
           <StickyNote size={14} />
-          <span>{[we.routine_notes_snapshot, we.notes].filter(Boolean).join(' — ')}</span>
+          <span>{[we.routine_notes_snapshot, we.notes].filter(Boolean).join('. ')}</span>
         </div>
       )}
 
-      <button className="prev-perf" onClick={() => setHistoryOpen(true)}>
-        <span className="prev-perf__label">{prev ? `Last time · ${fmtDate(prev.session.started_at, { month: 'short', day: 'numeric' })}` : 'Last time'}</span>
-        <span className="prev-perf__value num">{prev ? summarizeSets(prev.sets, type, unit) : 'First time — no history yet'}</span>
-      </button>
+      <div className="logger__bar">
+        <button className="prev-perf" onClick={() => setHistoryOpen(true)}>
+          <span className="prev-perf__label">{prev ? `Last time, ${fmtDate(prev.session.started_at, { month: 'short', day: 'numeric' })}` : 'Last time'}</span>
+          <span className="prev-perf__value num">{prev ? summarizeSets(prev.sets, type, unit) : 'No history yet'}</span>
+        </button>
+        {usesWeight(type) && (
+          <div className="unit-switch" role="group" aria-label="Weight unit">
+            <Segmented value={unit} onChange={(u) => switchUnit(we.exercise_id, u)} options={[{ value: 'lb', label: 'lb' }, { value: 'kg', label: 'kg' }]} />
+          </div>
+        )}
+      </div>
+      {usesWeight(type) && exercise?.weight_unit && <p className="hint">This exercise has its own unit, so the switch changes only this one.</p>}
 
       {skipped ? (
         <div className="skipped-banner">
@@ -384,7 +441,7 @@ function ExerciseLogger({
             </button>
             {canApply && (
               <button
-                className="btn btn--sm btn--ghost accent"
+                className="btn btn--sm btn--ghost"
                 onClick={() => {
                   applyToRemaining(lastEditedSet!.id);
                   setLastEdited(null);
@@ -424,7 +481,7 @@ function ExerciseLogger({
       />
 
       <Sheet open={noteOpen} onClose={() => setNoteOpen(false)} title="Note" actions={<button className="btn btn--primary btn--lg" onClick={() => { setExerciseNote(we.id, note); setNoteOpen(false); }}>Save note</button>}>
-        <textarea className="textarea" autoFocus rows={4} value={note} placeholder="Seat at 4, felt strong…" onChange={(e) => setNote(e.target.value)} />
+        <textarea className="textarea" autoFocus rows={4} value={note} aria-label="Note" placeholder="Seat at 4, felt strong" onChange={(e) => setNote(e.target.value)} />
       </Sheet>
 
       <Sheet open={historyOpen} onClose={() => setHistoryOpen(false)} title={we.exercise_name_snapshot}>
@@ -443,9 +500,9 @@ export function summarizeSets(sets: { weight_kg: number | null; reps: number | n
     const sameWeight = sets.every((s) => s.weight_kg === sets[0].weight_kg);
     if (sameWeight && sets[0].weight_kg != null) {
       const w = fmtSet({ ...sets[0], reps: null }, type, unit).replace(' × –', '');
-      return `${w} ${unit} · ${sets.map((s) => s.reps ?? '–').join(' / ')}`;
+      return `${w} ${unit} for ${sets.map((s) => s.reps ?? '–').join(', ')}`;
     }
-    return sets.map((s) => fmtSet(s, type, unit)).join(', ');
+    return `${sets.map((s) => fmtSet(s, type, unit)).join(', ')} ${unit}`;
   }
   return sets.map((s) => fmtSet(s, type, unit)).join(', ');
 }
@@ -490,10 +547,9 @@ function NotifyPrompt() {
   };
   return (
     <div className="notify-prompt">
-      <Bell size={18} style={{ flex: 'none' }} />
       <span style={{ flex: 1 }}>Get an alert on your Lock Screen when rest is over.</span>
       <button
-        className="btn btn--sm btn--primary"
+        className="btn btn--sm"
         disabled={busy}
         onClick={async () => {
           setBusy(true);
@@ -505,7 +561,7 @@ function NotifyPrompt() {
       >
         Turn on
       </button>
-      <button className="icon-btn" style={{ width: 32, height: 32 }} onClick={dismiss} aria-label="Dismiss">
+      <button className="icon-btn" onClick={dismiss} aria-label="Dismiss">
         <X size={16} />
       </button>
     </div>

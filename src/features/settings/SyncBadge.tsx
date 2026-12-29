@@ -5,16 +5,17 @@ import { useDb } from '../../lib/db';
 /** Subtle indicator, only visible when there's something worth knowing. */
 export function SyncBadge() {
   const { sync, pending } = useDb();
-  if (sync.status === 'local' || (sync.status === 'idle' && pending === 0)) return null;
+  if (sync.status === 'local' || sync.status === 'offline' /* OfflineNotice says it */ || (sync.status === 'idle' && pending === 0)) return null;
   const label =
-    sync.status === 'syncing' ? 'Syncing' : sync.status === 'offline' ? 'Offline — saved on device' : sync.status === 'error' ? 'Sync issue' : `${pending} unsynced`;
+    sync.status === 'syncing' ? 'Syncing' : sync.status === 'error' ? 'Sync issue' : 'Not synced';
   return (
-    <Link to="/settings" className="icon-btn" aria-label={label} title={label}>
+    <Link to="/settings" className="tool-btn">
       {sync.status === 'syncing' ? (
-        <RefreshCw size={18} className="spin" />
+        <RefreshCw size={20} className="spin" />
       ) : (
-        <CloudOff size={18} style={{ color: sync.status === 'error' ? 'var(--warn)' : undefined }} />
+        <CloudOff size={20} style={{ color: sync.status === 'error' ? 'var(--danger)' : undefined }} />
       )}
+      {label}
     </Link>
   );
 }

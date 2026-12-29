@@ -8,7 +8,7 @@
 import { useSyncExternalStore } from 'react';
 import { getMeta, putMeta } from './db';
 import { getSupabase, SUPABASE_KEY, SUPABASE_URL, syncConfigured } from './supabase';
-import { getAccessToken } from './sync';
+import { getAccessToken, withAccessToken } from './sync';
 
 const FN_URL = `${SUPABASE_URL}/functions/v1/push`;
 
@@ -161,22 +161,23 @@ function restHeaders(token: string) {
 }
 
 export function scheduleRestPush(userId: string, dueAt: Date, title: string, body: string) {
-  const token = getAccessToken();
-  if (!token) return;
-  void fetch(`${SUPABASE_URL}/rest/v1/notification_schedule?on_conflict=user_id,kind`, {
-    method: 'POST',
-    keepalive: true,
-    headers: restHeaders(token),
-    body: JSON.stringify({ user_id: userId, kind: 'rest', due_at: dueAt.toISOString(), title: title.slice(0, 120), body: body.slice(0, 300), sent_at: null }),
-  }).catch(() => {});
+  withAccessToken((token) => {
+    if (dueAt.getTime() <= Date.now()) return; // the login took too long to renew
+    void fetch(`${SUPABASE_URL}/rest/v1/notification_schedule?on_conflict=user_id,kind`, {
+      method: 'POST',
+      keepalive: true,
+      headers: restHeaders(token),
+      body: JSON.stringify({ user_id: userId, kind: 'rest', due_at: dueAt.toISOString(), title: title.slice(0, 120), body: body.slice(0, 300), sent_at: null }),
+    }).catch(() => {});
+  });
 }
 
 export function cancelRestPush() {
-  const token = getAccessToken();
-  if (!token) return;
-  void fetch(`${SUPABASE_URL}/rest/v1/notification_schedule?kind=eq.rest`, {
-    method: 'DELETE',
-    keepalive: true,
-    headers: restHeaders(token),
-  }).catch(() => {});
+  withAccessToken((token) => {
+    void fetch(`${SUPABASE_URL}/rest/v1/notification_schedule?kind=eq.rest`, {
+      method: 'DELETE',
+      keepalive: true,
+      headers: restHeaders(token),
+    }).catch(() => {});
+  });
 }

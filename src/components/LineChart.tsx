@@ -6,6 +6,8 @@ export interface ChartPoint {
   highlight?: boolean; // e.g. a PR
 }
 
+const pad = { l: 44, r: 12, t: 16, b: 26 };
+
 /** Small dependency-free SVG line chart sized for a phone. Tap/drag to inspect points. */
 export function LineChart({
   points,
@@ -34,7 +36,6 @@ export function LineChart({
     setActive(null);
   }, [points]);
 
-  const pad = { l: 44, r: 12, t: 16, b: 26 };
   const geo = useMemo(() => {
     if (!points.length) return null;
     const ys = points.map((p) => p.y);
@@ -71,7 +72,6 @@ export function LineChart({
   }
 
   const path = points.map((p, i) => `${i ? 'L' : 'M'}${geo.px(i).toFixed(1)},${geo.py(p.y).toFixed(1)}`).join(' ');
-  const area = `${path} L${geo.px(points.length - 1).toFixed(1)},${pad.t + geo.ih} L${geo.px(0).toFixed(1)},${pad.t + geo.ih} Z`;
   const sel = active ?? points.length - 1;
   const sp = points[sel];
 
@@ -91,7 +91,7 @@ export function LineChart({
   };
 
   return (
-    <div ref={ref} className="chart" style={{ height }}>
+    <div ref={ref} className="chart">
       <div className="chart__readout">
         <span className="num">{formatY(sp.y)}</span>
         <span className="muted">{formatX(sp.x)}</span>
@@ -103,21 +103,14 @@ export function LineChart({
         onPointerMove={(e) => e.buttons && pick(e.clientX)}
         style={{ touchAction: 'pan-y', display: 'block' }}
       >
-        <defs>
-          <linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ECECEC" stopOpacity="0.14" />
-            <stop offset="100%" stopColor="#ECECEC" stopOpacity="0" />
-          </linearGradient>
-        </defs>
         {geo.ticks.map((t, i) => (
           <g key={i}>
             <line x1={pad.l} x2={width - pad.r} y1={geo.py(t)} y2={geo.py(t)} stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
-            <text x={pad.l - 8} y={geo.py(t) + 4} textAnchor="end" fontSize="11" fill="#808080">
+            <text x={pad.l - 8} y={geo.py(t) + 4} textAnchor="end" fontSize="12" fill="var(--text-2)">
               {formatY(t)}
             </text>
           </g>
         ))}
-        <path key={`a${path}`} className="chart__area" d={area} fill="url(#chart-fill)" />
         <path key={`l${path}`} className="chart__line" pathLength={1} d={path} fill="none" stroke="#ECECEC" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
         <line x1={geo.px(sel)} x2={geo.px(sel)} y1={pad.t} y2={pad.t + geo.ih} stroke="rgba(255,255,255,0.18)" strokeWidth="1" />
         {points.map((p, i) => (
@@ -126,16 +119,16 @@ export function LineChart({
             cx={geo.px(i)}
             cy={geo.py(p.y)}
             r={i === sel ? 5 : points.length > 30 ? 0 : 3}
-            fill={i === sel || p.highlight ? '#ECECEC' : '#2A2A2A'}
-            stroke="#ECECEC"
+            fill={p.highlight ? 'var(--accent)' : i === sel ? '#ECECEC' : 'var(--bg)'}
+            stroke={p.highlight ? 'var(--accent)' : '#ECECEC'}
             strokeWidth="2"
           />
         ))}
-        <text x={pad.l} y={height - 6} fontSize="11" fill="#808080">
+        <text x={pad.l} y={height - 6} fontSize="12" fill="var(--text-2)">
           {formatX(points[0].x)}
         </text>
         {points.length > 1 && (
-          <text x={width - pad.r} y={height - 6} textAnchor="end" fontSize="11" fill="#808080">
+          <text x={width - pad.r} y={height - 6} textAnchor="end" fontSize="12" fill="var(--text-2)">
             {formatX(points[points.length - 1].x)}
           </text>
         )}

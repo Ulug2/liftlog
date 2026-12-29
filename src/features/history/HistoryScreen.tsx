@@ -6,6 +6,8 @@ import { alive, dayStatus, exercisesPerformed, sessionSummary, workoutIndex } fr
 import { clearDayLog, skipReasonLabel } from '../../lib/actions';
 import { addDays, dateFromKey, fmtDate, fmtDurationShort, localDateKey, startOfWeek } from '../../utils/dates';
 import { ActionSheet, EmptyState } from '../../components/ui';
+import { PageHeader } from '../../components/PageHeader';
+import { meta } from '../../utils/text';
 import type { DayLog, WorkoutSession } from '../../types/models';
 
 type Entry = { kind: 'session'; date: string; session: WorkoutSession } | { kind: 'log'; date: string; log: DayLog };
@@ -54,18 +56,16 @@ export function HistoryScreen() {
 
   return (
     <div className="page">
-      <header className="page-header">
-        <div className="page-title">History</div>
-      </header>
+      <PageHeader title="History" />
 
-      <div className="card calendar">
+      <div className="calendar">
         <div className="calendar__head">
           <button className="icon-btn" aria-label="Previous month" onClick={() => { setSelected(null); setSlide('slide-prev'); setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1)); }}>
             <ChevronLeft size={20} />
           </button>
           <div className="calendar__title">
             {month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
-            <span className="faint"> · {monthCount} {monthCount === 1 ? 'workout' : 'workouts'}</span>
+            <span className="calendar__count">{monthCount} {monthCount === 1 ? 'workout' : 'workouts'}</span>
           </div>
           <button className="icon-btn" aria-label="Next month" onClick={() => { setSelected(null); setSlide('slide-next'); setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1)); }}>
             <ChevronRight size={20} />
@@ -99,21 +99,19 @@ export function HistoryScreen() {
 
       <section className="section">
         <div className="section-head">
-          <span className="section-title">{selected ? fmtDate(dateFromKey(selected), { weekday: 'long', month: 'long', day: 'numeric' }) : 'This month'}</span>
+          <h2 className="section-title">{selected ? fmtDate(dateFromKey(selected), { weekday: 'long', month: 'long', day: 'numeric' }) : month.toLocaleDateString(undefined, { month: 'long' })}</h2>
           {selected && (
-            <button className="text-btn" style={{ minHeight: 0, fontSize: 14 }} onClick={() => setSelected(null)}>
+            <button className="text-btn" onClick={() => setSelected(null)}>
               Show month
             </button>
           )}
         </div>
         {entries.length === 0 ? (
-          <div className="card">
-            <EmptyState icon={<Moon size={22} />} title="Nothing recorded">
+          <EmptyState title="Nothing recorded">
               {selected ? 'No activity on this day.' : 'Completed workouts, skips and rest days show up here.'}
             </EmptyState>
-          </div>
         ) : (
-          <div className="list stagger" key={selected ?? monthPrefix}>
+          <div className="list" key={selected ?? monthPrefix}>
             {entries.map((e) =>
               e.kind === 'session' ? (
                 <SessionRow key={e.session.id} session={e.session} onClick={() => navigate(`/history/${e.session.id}`)} />
@@ -125,13 +123,11 @@ export function HistoryScreen() {
                   <div className="list-row__main">
                     <div className="list-row__title">
                       {e.log.status === 'skipped'
-                        ? `Skipped${e.log.routine_day_id && db.tables.routine_days[e.log.routine_day_id] ? ` · ${db.tables.routine_days[e.log.routine_day_id].name}` : ''}`
+                        ? `Skipped${e.log.routine_day_id && db.tables.routine_days[e.log.routine_day_id] ? ` ${db.tables.routine_days[e.log.routine_day_id].name}` : ''}`
                         : 'Rest day'}
                     </div>
                     <div className="list-row__sub">
-                      {[fmtDate(dateFromKey(e.log.log_date), { weekday: 'short', month: 'short', day: 'numeric' }), e.log.status === 'skipped' && e.log.skip_reason ? skipReasonLabel(e.log.skip_reason) : null, e.log.notes]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      {meta(fmtDate(dateFromKey(e.log.log_date), { weekday: 'short', month: 'short', day: 'numeric' }), e.log.status === 'skipped' && e.log.skip_reason && skipReasonLabel(e.log.skip_reason), e.log.notes)}
                     </div>
                   </div>
                 </button>
@@ -164,7 +160,7 @@ function SessionRow({ session, onClick }: { session: WorkoutSession; onClick: ()
       <div className="list-row__main">
         <div className="list-row__title">{session.workout_name_snapshot}</div>
         <div className="list-row__sub">
-          {fmtDate(session.started_at, { weekday: 'short', month: 'short', day: 'numeric' })} · {fmtDurationShort(session.duration_seconds)} · {ex} ex · {sum.setsCompleted} sets
+          {meta(fmtDate(session.started_at, { weekday: 'long' }), session.duration_seconds != null && fmtDurationShort(session.duration_seconds), `${ex} ${ex === 1 ? 'exercise' : 'exercises'}`, `${sum.setsCompleted} sets`)}
         </div>
       </div>
       <ChevronRight size={16} className="faint" />
