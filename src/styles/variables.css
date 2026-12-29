@@ -47,8 +47,8 @@
   /* clears the solid strip at the top edge (#top-band in index.html) */
   --top: max(env(safe-area-inset-top, 0px), 12px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  /* space under the tabs: clears the home indicator without the full 34px it reserves */
-  --nav-pad: max(calc(env(safe-area-inset-bottom, 0px) - 16px), 8px);
+  /* space under the tabs, above the home indicator */
+  --nav-pad: max(calc(env(safe-area-inset-bottom, 0px) - 2px), 8px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --page-max: 560px;
@@ -60,4 +60,10 @@
   --dur-fast: 100ms;
   --dur: 200ms;
   --dur-slow: 260ms;
+}
+
+/* Opened from the Home Screen (class set in index.html): keep the tabs clear of the home
+   indicator even if iOS reports no safe area at the bottom. */
+.installed {
+  --nav-pad: max(calc(env(safe-area-inset-bottom, 0px) - 2px), 32px);
 }
